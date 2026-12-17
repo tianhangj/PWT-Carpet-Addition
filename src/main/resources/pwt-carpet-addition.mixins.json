@@ -1,0 +1,21 @@
+{
+	"required": true,
+	"minVersion": "0.8",
+	"package": "pwt.carpet.mixin",
+	"plugin": "pwt.carpet.mixin.PwtMixinPlugin",
+	"compatibilityLevel": "JAVA_25",
+	"mixins": [
+		"InventoryChangeTriggerMixin",
+		"LevelBlockEntityTickersMixin",
+		"navigation.HappyGhastNavigationMixin",
+		"navigation.PathNavigationMixin",
+		"navigation.ServerLevelEntityCallbacksMixin",
+		"navigation.ServerLevelNavigationMixin"
+	],
+	"injectors": {
+		"defaultRequire": 1
+	},
+	"overwrites": {
+		"requireAnnotations": true
+	}
+}

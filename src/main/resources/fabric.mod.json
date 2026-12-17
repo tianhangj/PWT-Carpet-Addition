@@ -1,0 +1,26 @@
+{
+	"schemaVersion": 1,
+	"id": "pwt-carpet-addition",
+	"version": "${version}",
+	"name": "PWT Carpet Addition",
+	"description": "A Fabric Carpet extension focused on server performance optimizations for technical Minecraft.",
+	"authors": [
+		"PWT"
+	],
+	"license": "MIT",
+	"environment": "*",
+	"entrypoints": {
+		"main": [
+			"pwt.carpet.PwtCarpetAddition"
+		]
+	},
+	"mixins": [
+		"pwt-carpet-addition.mixins.json"
+	],
+	"depends": {
+		"fabricloader": ">=${loader_version}",
+		"minecraft": "~26.1",
+		"java": ">=25",
+		"carpet": ">=26.1"
+	}
+}

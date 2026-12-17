@@ -1,0 +1,37 @@
+# Gradle
+.gradle/
+build/
+out/
+local.properties
+*.jar
+!gradle/wrapper/gradle-wrapper.jar
+
+# IDE
+.idea/
+*.iml
+*.ipr
+*.iws
+.vscode/
+.settings/
+.classpath
+.project
+
+# Minecraft runtime & crash logs
+run/
+logs/
+crash-reports/
+*.log
+hs_err_pid*.log
+replay_pid*.log
+
+# Temp & editor files
+*.tmp
+*.bak
+*.swp
+*.swo
+*~
+
+# OS
+.DS_Store
+Thumbs.db
+desktop.ini

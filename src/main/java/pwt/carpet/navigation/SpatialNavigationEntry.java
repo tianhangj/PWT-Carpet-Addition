@@ -1,0 +1,56 @@
+package pwt.carpet.navigation;
+
+import net.minecraft.core.BlockPos;
+
+/**
+ * Duck interface implemented by {@link net.minecraft.world.entity.ai.navigation.PathNavigation}
+ * to cache spatial bucket coordinates and drift bounds directly on each navigation instance
+ * without wrapper object allocation.
+ */
+public interface SpatialNavigationEntry {
+	boolean pwt$isIndexed();
+
+	void pwt$setIndexed(boolean indexed);
+
+	boolean pwt$isGlobalOverflow();
+
+	void pwt$setGlobalOverflow(boolean global);
+
+	int pwt$getMinRx();
+
+	int pwt$getMaxRx();
+
+	int pwt$getMinRz();
+
+	int pwt$getMaxRz();
+
+	void pwt$setRegionBounds(int minRx, int maxRx, int minRz, int maxRz);
+
+	int pwt$getDriftMinX();
+
+	int pwt$getDriftMaxX();
+
+	int pwt$getDriftMinZ();
+
+	int pwt$getDriftMaxZ();
+
+	void pwt$setDriftBounds(int minX, int maxX, int minZ, int maxZ);
+
+	boolean pwt$isRegisteredInWorld();
+
+	void pwt$setRegisteredInWorld(boolean registered);
+
+	boolean pwt$hasActivePath();
+
+	double pwt$getMobX();
+
+	double pwt$getMobZ();
+
+	int pwt$getPathEndX();
+
+	int pwt$getPathEndZ();
+
+	int pwt$getPathMaxRadius();
+
+	boolean pwt$shouldRecomputePath(BlockPos pos);
+}
