@@ -1,5 +1,6 @@
 package pwt.carpet;
 
+import carpet.CarpetServer;
 import carpet.api.settings.CarpetRule;
 import carpet.api.settings.Rule;
 import carpet.api.settings.RuleCategory;
@@ -27,7 +28,10 @@ public class PwtCarpetSettings {
 	)
 	public static boolean optimizeNavigationBlockUpdates = false;
 
-	@Rule(categories = {RuleCategory.OPTIMIZATION, PWT})
+	@Rule(
+		categories = {PWT},
+		validators = VerifySpatialNavigationValidator.class
+	)
 	public static boolean verifySpatialNavigationIndex = false;
 
 	public static class SpatialNavigationValidator extends Validator<Boolean> {
@@ -46,22 +50,51 @@ public class PwtCarpetSettings {
 				if (source != null) {
 					source.sendFailure(Component.literal(warning));
 				}
-				return newValue;
+				return null;
 			}
 
-			if (source != null) {
-				MinecraftServer server = source.getServer();
-				if (server != null) {
-					for (ServerLevel level : server.getAllLevels()) {
-						if (level instanceof SpatialNavigationServerLevel spatialLevel) {
-							if (Boolean.TRUE.equals(newValue)) {
-								spatialLevel.pwt$rebuildSpatialNavigationIndex();
-							} else {
-								spatialLevel.pwt$clearSpatialNavigationIndex();
-							}
+			MinecraftServer server = source != null ? source.getServer() : CarpetServer.minecraft_server;
+			if (server != null) {
+				for (ServerLevel level : server.getAllLevels()) {
+					if (level instanceof SpatialNavigationServerLevel spatialLevel) {
+						if (Boolean.TRUE.equals(newValue)) {
+							spatialLevel.pwt$rebuildSpatialNavigationIndex();
+						} else {
+							spatialLevel.pwt$clearSpatialNavigationIndex();
 						}
 					}
 				}
+			}
+			return newValue;
+		}
+	}
+
+	public static class VerifySpatialNavigationValidator extends Validator<Boolean> {
+		@Override
+		public Boolean validate(
+			@Nullable CommandSourceStack source,
+			CarpetRule<Boolean> changingRule,
+			Boolean newValue,
+			String userInput
+		) {
+			if (Boolean.TRUE.equals(newValue) && PwtMixinPlugin.isLithiumNavigationConflictDetected()) {
+				String warning = "[PWT-Carpet-Addition] verifySpatialNavigationIndex is inactive because Lithium's "
+					+ "'mixin.entity.inactive_navigations' is enabled and PWT spatial navigation mixins were skipped. "
+					+ "Add 'mixin.entity.inactive_navigations=false' to config/lithium.properties and restart the server.";
+				PwtCarpetAddition.LOGGER.warn(warning);
+				if (source != null) {
+					source.sendFailure(Component.literal(warning));
+				}
+				return null;
+			}
+			if (Boolean.TRUE.equals(newValue) && !PwtCarpetSettings.optimizeNavigationBlockUpdates && source != null) {
+				source.sendSuccess(
+					() -> Component.literal(
+						"[PWT-Carpet-Addition] Note: optimizeNavigationBlockUpdates is currently false; "
+							+ "verifySpatialNavigationIndex will only run once optimizeNavigationBlockUpdates is enabled."
+					),
+					false
+				);
 			}
 			return newValue;
 		}

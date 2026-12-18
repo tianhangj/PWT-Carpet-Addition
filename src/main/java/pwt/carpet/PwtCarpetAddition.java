@@ -18,7 +18,7 @@ public class PwtCarpetAddition implements ModInitializer, CarpetExtension {
 	public static final String VERSION = FabricLoader.getInstance()
 		.getModContainer(MOD_ID)
 		.map(container -> container.getMetadata().getVersion().getFriendlyString())
-		.orElse("1.0.0");
+		.orElse("unknown");
 
 	@Override
 	public void onInitialize() {

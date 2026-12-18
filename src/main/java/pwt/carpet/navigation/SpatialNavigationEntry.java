@@ -53,4 +53,6 @@ public interface SpatialNavigationEntry {
 	int pwt$getPathMaxRadius();
 
 	boolean pwt$shouldRecomputePath(BlockPos pos);
+
+	void pwt$onNavigationTicked();
 }

@@ -7,7 +7,9 @@
 	"mixins": [
 		"InventoryChangeTriggerMixin",
 		"LevelBlockEntityTickersMixin",
+		"navigation.EntityNavigationMixin",
 		"navigation.HappyGhastNavigationMixin",
+		"navigation.MobNavigationMixin",
 		"navigation.PathNavigationMixin",
 		"navigation.ServerLevelEntityCallbacksMixin",
 		"navigation.ServerLevelNavigationMixin"

@@ -6,6 +6,7 @@ import org.junit.jupiter.api.Test;
 
 import java.lang.reflect.Field;
 import java.util.ArrayList;
+import java.util.ConcurrentModificationException;
 import java.util.Iterator;
 import java.util.List;
 import java.util.NoSuchElementException;
@@ -68,6 +69,19 @@ class CompactingTickerListTest {
 	}
 
 	private static void runTickPass(List<TickingBlockEntity> list) {
+		if (list instanceof CompactingTickerList compacting) {
+			compacting.beginTickPass();
+			try {
+				runTickLoop(list);
+			} finally {
+				compacting.endTickPass();
+			}
+		} else {
+			runTickLoop(list);
+		}
+	}
+
+	private static void runTickLoop(List<TickingBlockEntity> list) {
 		Iterator<TickingBlockEntity> it = list.iterator();
 		while (it.hasNext()) {
 			TickingBlockEntity ticker = it.next();
@@ -82,10 +96,15 @@ class CompactingTickerListTest {
 	@Test
 	void emptyList() throws Exception {
 		CompactingTickerList list = new CompactingTickerList(() -> true);
-		Iterator<TickingBlockEntity> it = list.iterator();
-		assertFalse(it.hasNext());
-		assertThrows(NoSuchElementException.class, it::next);
-		assertFalse(list.isCompacting());
+		list.beginTickPass();
+		try {
+			Iterator<TickingBlockEntity> it = list.iterator();
+			assertFalse(it.hasNext());
+			assertThrows(NoSuchElementException.class, it::next);
+			assertFalse(list.isCompacting());
+		} finally {
+			list.endTickPass();
+		}
 		assertEquals(0, list.size());
 		assertTailNulled(list);
 	}
@@ -145,23 +164,50 @@ class CompactingTickerListTest {
 	}
 
 	@Test
+	void lastRemovalSurvivesExhaustionAndFailedNext() {
+		CompactingTickerList list = new CompactingTickerList(() -> true);
+		list.add(new StubTicker(0));
+		list.add(new StubTicker(1));
+		list.beginTickPass();
+		try {
+			Iterator<TickingBlockEntity> it = list.iterator();
+			it.next();
+			it.remove();
+			it.next();
+			assertFalse(it.hasNext());
+			assertThrows(NoSuchElementException.class, it::next);
+			it.remove();
+			assertTrue(list.isEmpty());
+			assertThrows(IllegalStateException.class, it::remove);
+			assertFalse(it.hasNext());
+		} finally {
+			list.endTickPass();
+		}
+	}
+
+	@Test
 	void iteratorContractExceptions() {
 		CompactingTickerList list = new CompactingTickerList(() -> true);
 		list.add(new StubTicker(0));
 		list.add(new StubTicker(1));
 
-		Iterator<TickingBlockEntity> it = list.iterator();
-		// remove() before next()
-		assertThrows(IllegalStateException.class, it::remove);
+		list.beginTickPass();
+		try {
+			Iterator<TickingBlockEntity> it = list.iterator();
+			// remove() before next()
+			assertThrows(IllegalStateException.class, it::remove);
 
-		it.next();
-		it.remove();
-		// duplicate remove()
-		assertThrows(IllegalStateException.class, it::remove);
+			it.next();
+			it.remove();
+			// duplicate remove()
+			assertThrows(IllegalStateException.class, it::remove);
 
-		it.next();
-		assertFalse(it.hasNext());
-		assertThrows(NoSuchElementException.class, it::next);
+			it.next();
+			assertFalse(it.hasNext());
+			assertThrows(NoSuchElementException.class, it::next);
+		} finally {
+			list.endTickPass();
+		}
 		assertEquals(1, list.size());
 	}
 
@@ -275,5 +321,228 @@ class CompactingTickerListTest {
 				assertTailNulled(actual);
 			}
 		}
+	}
+
+	@Test
+	void nestedIteratorAndReadsDuringCompactionDoNotAbortOuterLoop() throws Exception {
+		CompactingTickerList list = new CompactingTickerList(() -> true);
+		List<StubTicker> tickers = new ArrayList<>();
+		for (int i = 0; i < 6; i++) {
+			StubTicker t = new StubTicker(i);
+			if (i == 1 || i == 4) {
+				t.removed = true;
+			}
+			tickers.add(t);
+			list.add(t);
+		}
+
+		List<Integer> visitedOuter = new ArrayList<>();
+		List<Integer> snapshotDuringNested = new ArrayList<>();
+
+		list.beginTickPass();
+		try {
+			Iterator<TickingBlockEntity> it = list.iterator();
+			while (it.hasNext()) {
+				StubTicker ticker = (StubTicker) it.next();
+				if (ticker.isRemoved()) {
+					it.remove();
+				} else {
+					visitedOuter.add(ticker.id);
+					if (ticker.id == 2) {
+						// After removing id=1, logical list is [0, 2, 3, 4, 5]
+						assertEquals(5, list.size());
+						assertSame(tickers.get(2), list.get(1));
+						for (TickingBlockEntity nested : list) {
+							snapshotDuringNested.add(((StubTicker) nested).id);
+						}
+					}
+				}
+			}
+		} finally {
+			list.endTickPass();
+		}
+
+		assertEquals(List.of(0, 2, 3, 5), visitedOuter);
+		assertEquals(List.of(0, 2, 3, 4, 5), snapshotDuringNested);
+		assertEquals(List.of(tickers.get(0), tickers.get(2), tickers.get(3), tickers.get(5)), list);
+		assertFalse(list.isCompacting());
+		assertTailNulled(list);
+	}
+
+	@Test
+	void removeAfterMidIterationFlushAndLogicalNextIndex() throws Exception {
+		CompactingTickerList list = new CompactingTickerList(() -> true);
+		StubTicker t0 = new StubTicker(0);
+		StubTicker t1 = new StubTicker(1);
+		StubTicker t2 = new StubTicker(2);
+		list.add(t0);
+		list.add(t1);
+		list.add(t2);
+
+		list.beginTickPass();
+		try {
+			var it = list.iterator();
+			assertEquals(0, it.nextIndex());
+			assertSame(t0, it.next());
+			assertEquals(1, it.nextIndex());
+			it.remove();
+			assertEquals(0, it.nextIndex());
+
+			assertSame(t1, it.next());
+			assertEquals(1, it.nextIndex());
+			// Trigger flush while t1 is current and not yet removed
+			assertEquals(2, list.size());
+			assertSame(t1, list.get(0));
+			assertSame(t2, list.get(1));
+			assertEquals(1, it.nextIndex());
+
+			// Remove t1 AFTER flush
+			it.remove();
+			assertEquals(0, it.nextIndex());
+
+			assertSame(t2, it.next());
+			assertEquals(1, it.nextIndex());
+			assertFalse(it.hasNext());
+		} finally {
+			list.endTickPass();
+		}
+
+		assertEquals(List.of(t2), list);
+		assertTailNulled(list);
+	}
+
+	@Test
+	void removeIfAfterEarlyBrokenIteration() throws Exception {
+		CompactingTickerList list = new CompactingTickerList(() -> true);
+		StubTicker t0 = new StubTicker(0);
+		StubTicker t1 = new StubTicker(1);
+		StubTicker t2 = new StubTicker(2);
+		list.add(t0);
+		list.add(t1);
+		list.add(t2);
+
+		list.beginTickPass();
+		try {
+			Iterator<TickingBlockEntity> it = list.iterator();
+			it.next();
+			it.remove();
+			// Break early without exhausting iterator
+
+			assertTrue(list.removeIf(t -> ((StubTicker) t).id == 2));
+			assertFalse(list.isCompacting());
+		} finally {
+			list.endTickPass();
+		}
+		assertEquals(List.of(t1), list);
+		assertTailNulled(list);
+	}
+
+	@Test
+	void readViewsDuringCompactionFlushLogicalState() throws Exception {
+		CompactingTickerList list = new CompactingTickerList(() -> true);
+		StubTicker t0 = new StubTicker(0);
+		StubTicker t1 = new StubTicker(1);
+		StubTicker t2 = new StubTicker(2);
+		t0.removed = true;
+		list.add(t0);
+		list.add(t1);
+		list.add(t2);
+
+		list.beginTickPass();
+		try {
+			Iterator<TickingBlockEntity> it = list.iterator();
+			assertSame(t0, it.next());
+			it.remove();
+
+			// subList, stream/spliterator, equals, hashCode, toString, clone must see [t1, t2]
+			assertEquals(List.of(t1, t2), list.subList(0, 2));
+			assertEquals(List.of(t1, t2), list.stream().toList());
+			assertEquals(List.of(t1, t2), list);
+			assertEquals(List.of(t1, t2).hashCode(), list.hashCode());
+			assertEquals(List.of(t1, t2).toString(), list.toString());
+			assertEquals(List.of(t1, t2), list.clone());
+
+			// Outer iteration continues normally for remaining elements
+			assertTrue(it.hasNext());
+			assertSame(t1, it.next());
+			assertTrue(it.hasNext());
+			assertSame(t2, it.next());
+			assertFalse(it.hasNext());
+		} finally {
+			list.endTickPass();
+		}
+		assertTailNulled(list);
+	}
+
+	@Test
+	void externalStructuralModificationFailsFastOnContinuingIterator() throws Exception {
+		CompactingTickerList list = new CompactingTickerList(() -> true);
+		StubTicker t0 = new StubTicker(0);
+		StubTicker t1 = new StubTicker(1);
+		StubTicker t2 = new StubTicker(2);
+		list.add(t0);
+		list.add(t1);
+		list.add(t2);
+
+		list.beginTickPass();
+		try {
+			Iterator<TickingBlockEntity> it = list.iterator();
+			assertSame(t0, it.next());
+			it.remove();
+
+			// External structural modification during iteration
+			StubTicker t3 = new StubTicker(3);
+			list.add(t3);
+
+			// Continuing the old iterator fails fast instead of silently skipping t1, t2
+			assertThrows(ConcurrentModificationException.class, it::hasNext);
+			assertThrows(ConcurrentModificationException.class, it::next);
+			assertThrows(ConcurrentModificationException.class, it::remove);
+
+			assertFalse(list.isCompacting());
+			assertEquals(List.of(t1, t2, t3), list);
+		} finally {
+			list.endTickPass();
+		}
+		assertTailNulled(list);
+	}
+
+	@Test
+	void externalEarlyBrokenIterationOutsideTickPassDoesNotDegradeNextTickPass() throws Exception {
+		CompactingTickerList list = new CompactingTickerList(() -> true);
+		StubTicker t0 = new StubTicker(0);
+		StubTicker t1 = new StubTicker(1);
+		StubTicker t2 = new StubTicker(2);
+		t0.removed = true;
+		t2.removed = true;
+		list.add(t0);
+		list.add(t1);
+		list.add(t2);
+
+		// External inspection breaks early outside beginTickPass()
+		for (TickingBlockEntity ticker : list) {
+			assertSame(t0, ticker);
+			break;
+		}
+		assertFalse(list.isCompacting(), "External iteration outside tick pass must not activate compaction");
+
+		// Next tick pass must still activate compacting iterator rather than falling back to super.iterator()
+		list.beginTickPass();
+		try {
+			Iterator<TickingBlockEntity> it = list.iterator();
+			assertTrue(list.isCompacting(), "Tick pass must activate compacting iterator");
+			while (it.hasNext()) {
+				TickingBlockEntity ticker = it.next();
+				if (ticker.isRemoved()) {
+					it.remove();
+				}
+			}
+		} finally {
+			list.endTickPass();
+		}
+
+		assertFalse(list.isCompacting());
+		assertEquals(List.of(t1), list);
+		assertTailNulled(list);
 	}
 }

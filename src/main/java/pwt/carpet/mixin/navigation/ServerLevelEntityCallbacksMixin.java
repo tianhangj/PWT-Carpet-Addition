@@ -13,6 +13,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import pwt.carpet.PwtCarpetSettings;
 import pwt.carpet.navigation.SpatialNavigationEntry;
 import pwt.carpet.navigation.SpatialNavigationIndex;
+import pwt.carpet.navigation.SpatialNavigationMob;
 import pwt.carpet.navigation.SpatialNavigationServerLevel;
 
 @Mixin(targets = "net.minecraft.server.level.ServerLevel$EntityCallbacks")
@@ -23,18 +24,20 @@ public abstract class ServerLevelEntityCallbacksMixin {
 
 	@Inject(
 		method = "onTrackingStart(Lnet/minecraft/world/entity/Entity;)V",
-		at = @At("TAIL")
+		at = @At(value = "INVOKE", target = "Ljava/util/Set;add(Ljava/lang/Object;)Z", shift = At.Shift.AFTER)
 	)
 	private void pwt$onTrackingStart(Entity entity, CallbackInfo ci) {
-		if (entity instanceof Mob mob) {
-			PathNavigation nav = mob.getNavigation();
+		if (entity instanceof SpatialNavigationMob navMob) {
+			((SpatialNavigationServerLevel) this.this$0).pwt$refreshRider((Mob) entity);
+			PathNavigation nav = navMob.pwt$getOwnNavigation();
 			if (nav != null) {
-				((SpatialNavigationEntry) nav).pwt$setRegisteredInWorld(true);
+				SpatialNavigationEntry entry = (SpatialNavigationEntry) nav;
+				entry.pwt$setRegisteredInWorld(true);
 				if (PwtCarpetSettings.optimizeNavigationBlockUpdates) {
-					SpatialNavigationIndex<PathNavigation> index =
+					SpatialNavigationIndex<SpatialNavigationEntry> index =
 						((SpatialNavigationServerLevel) this.this$0).pwt$getSpatialNavigationIndex();
 					if (index.isSynced()) {
-						index.update(nav);
+						index.update(entry);
 					}
 				}
 			}
@@ -43,14 +46,16 @@ public abstract class ServerLevelEntityCallbacksMixin {
 
 	@Inject(
 		method = "onTrackingEnd(Lnet/minecraft/world/entity/Entity;)V",
-		at = @At("TAIL")
+		at = @At(value = "INVOKE", target = "Ljava/util/Set;remove(Ljava/lang/Object;)Z", shift = At.Shift.AFTER)
 	)
 	private void pwt$onTrackingEnd(Entity entity, CallbackInfo ci) {
-		if (entity instanceof Mob mob) {
-			PathNavigation nav = mob.getNavigation();
+		if (entity instanceof SpatialNavigationMob navMob) {
+			((SpatialNavigationServerLevel) this.this$0).pwt$refreshRider((Mob) entity);
+			PathNavigation nav = navMob.pwt$getOwnNavigation();
 			if (nav != null) {
-				((SpatialNavigationEntry) nav).pwt$setRegisteredInWorld(false);
-				((SpatialNavigationServerLevel) this.this$0).pwt$getSpatialNavigationIndex().remove(nav);
+				SpatialNavigationEntry entry = (SpatialNavigationEntry) nav;
+				entry.pwt$setRegisteredInWorld(false);
+				((SpatialNavigationServerLevel) this.this$0).pwt$getSpatialNavigationIndex().remove(entry);
 			}
 		}
 	}

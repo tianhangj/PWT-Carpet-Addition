@@ -57,26 +57,43 @@ public class PwtMixinPlugin implements IMixinConfigPlugin {
 
 	/**
 	 * Checks whether Lithium's {@code mixin.entity.inactive_navigations} option is explicitly disabled
-	 * via JVM system properties or {@code config/lithium.properties}.
+	 * via JVM system properties or {@code config/lithium.properties}, following Lithium's option-tree
+	 * precedence: more specific options override their parents
+	 * ({@code mixin.entity.inactive_navigations} &gt; {@code mixin.entity} &gt; {@code mixin}),
+	 * and within the same option key JVM system properties override {@code lithium.properties}.
 	 */
 	public static boolean isLithiumInactiveNavigationsDisabled(Path lithiumConfigPath, Properties systemProperties) {
-		if (isFalse(systemProperties.getProperty("lithium.mixin.entity.inactive_navigations"))
-			|| isFalse(systemProperties.getProperty("lithium.mixin.entity"))) {
-			return true;
-		}
+		Properties fileProps = null;
 		if (lithiumConfigPath != null && Files.isRegularFile(lithiumConfigPath)) {
-			Properties props = new Properties();
+			Properties loaded = new Properties();
 			try (Reader reader = Files.newBufferedReader(lithiumConfigPath, StandardCharsets.UTF_8)) {
-				props.load(reader);
-				if (isFalse(props.getProperty("mixin.entity.inactive_navigations"))
-					|| isFalse(props.getProperty("mixin.entity"))) {
-					return true;
-				}
+				loaded.load(reader);
+				fileProps = loaded;
 			} catch (IOException e) {
 				LOGGER.warn("[PWT-Carpet-Addition] Failed to read {}: {}", lithiumConfigPath, e.getMessage());
 			}
 		}
+
+		for (String key : new String[]{"mixin.entity.inactive_navigations", "mixin.entity", "mixin"}) {
+			String value = resolveOptionValue(key, systemProperties, fileProps);
+			if (value != null) {
+				return isFalse(value);
+			}
+		}
 		return false;
+	}
+
+	private static String resolveOptionValue(String optionKey, Properties systemProperties, Properties fileProps) {
+		if (systemProperties != null) {
+			String sysVal = systemProperties.getProperty("lithium." + optionKey);
+			if (sysVal != null) {
+				return sysVal;
+			}
+		}
+		if (fileProps != null) {
+			return fileProps.getProperty(optionKey);
+		}
+		return null;
 	}
 
 	private static boolean isFalse(String value) {

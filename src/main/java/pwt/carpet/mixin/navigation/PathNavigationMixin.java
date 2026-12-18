@@ -1,6 +1,7 @@
 package pwt.carpet.mixin.navigation;
 
 import net.minecraft.core.BlockPos;
+import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.ai.navigation.PathNavigation;
 import net.minecraft.world.level.Level;
@@ -33,6 +34,9 @@ public abstract class PathNavigationMixin implements SpatialNavigationEntry {
 	@Shadow
 	@Nullable
 	protected Path path;
+
+	@Shadow
+	protected boolean hasDelayedRecomputation;
 
 	@Shadow
 	public abstract boolean shouldRecomputePath(BlockPos pos);
@@ -180,13 +184,13 @@ public abstract class PathNavigationMixin implements SpatialNavigationEntry {
 	@Override
 	public int pwt$getPathEndX() {
 		Node end = this.path != null ? this.path.getEndNode() : null;
-		return end != null ? end.x : (int) this.mob.getX();
+		return end != null ? end.x : Mth.floor(this.mob.getX());
 	}
 
 	@Override
 	public int pwt$getPathEndZ() {
 		Node end = this.path != null ? this.path.getEndNode() : null;
-		return end != null ? end.z : (int) this.mob.getZ();
+		return end != null ? end.z : Mth.floor(this.mob.getZ());
 	}
 
 	@Override
@@ -196,17 +200,20 @@ public abstract class PathNavigationMixin implements SpatialNavigationEntry {
 
 	@Override
 	public boolean pwt$shouldRecomputePath(BlockPos pos) {
+		if (this.mob.getControlledVehicle() instanceof Mob) {
+			return false;
+		}
 		return this.shouldRecomputePath(pos);
 	}
 
 	@Unique
 	private void pwt$syncSpatialIndex() {
 		if (this.level instanceof SpatialNavigationServerLevel spatialLevel) {
-			SpatialNavigationIndex<PathNavigation> index = spatialLevel.pwt$getSpatialNavigationIndex();
+			SpatialNavigationIndex<SpatialNavigationEntry> index = spatialLevel.pwt$getSpatialNavigationIndex();
 			if (PwtCarpetSettings.optimizeNavigationBlockUpdates && index.isSynced()) {
-				index.update((PathNavigation) (Object) this);
+				index.update(this);
 			} else if (this.pwt$indexed) {
-				index.remove((PathNavigation) (Object) this);
+				index.remove(this);
 			}
 		}
 	}
@@ -214,7 +221,7 @@ public abstract class PathNavigationMixin implements SpatialNavigationEntry {
 	@Unique
 	private void pwt$removeFromSpatialIndex() {
 		if (this.pwt$indexed && this.level instanceof SpatialNavigationServerLevel spatialLevel) {
-			spatialLevel.pwt$getSpatialNavigationIndex().remove((PathNavigation) (Object) this);
+			spatialLevel.pwt$getSpatialNavigationIndex().remove(this);
 		}
 	}
 
@@ -231,7 +238,9 @@ public abstract class PathNavigationMixin implements SpatialNavigationEntry {
 		at = @At("RETURN")
 	)
 	private void pwt$onRecomputePath(CallbackInfo ci) {
-		pwt$syncSpatialIndex();
+		if (!this.hasDelayedRecomputation) {
+			pwt$syncSpatialIndex();
+		}
 	}
 
 	@Inject(
@@ -242,20 +251,17 @@ public abstract class PathNavigationMixin implements SpatialNavigationEntry {
 		pwt$removeFromSpatialIndex();
 	}
 
-	@Inject(
-		method = "tick()V",
-		at = @At("TAIL")
-	)
-	private void pwt$onTick(CallbackInfo ci) {
+	@Override
+	public void pwt$onNavigationTicked() {
 		if (!this.pwt$indexed) {
 			return;
 		}
-		if (this.isDone() || !pwt$hasActivePath()) {
+		if (!PwtCarpetSettings.optimizeNavigationBlockUpdates || this.isDone() || !pwt$hasActivePath()) {
 			pwt$removeFromSpatialIndex();
 			return;
 		}
 		if (this.level instanceof SpatialNavigationServerLevel spatialLevel) {
-			spatialLevel.pwt$getSpatialNavigationIndex().checkDriftAndReinsert((PathNavigation) (Object) this);
+			spatialLevel.pwt$getSpatialNavigationIndex().checkDriftAndReinsert(this);
 		}
 	}
 }

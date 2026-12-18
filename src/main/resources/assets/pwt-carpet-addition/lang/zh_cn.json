@@ -10,10 +10,10 @@
 	"carpet.rule.optimizeBlockEntityTickerRemoval.extra.0": "严格保持原版方块实体 tick 顺序（不使用 swap-remove），且不修改 tickBlockEntities() 循环体字节码，与 Lithium 及其他 Carpet 附属完全兼容。",
 
 	"carpet.rule.optimizeNavigationBlockUpdates.name": "优化生物寻路方块更新检测",
-	"carpet.rule.optimizeNavigationBlockUpdates.desc": "使用 64x64 格空间分桶索引维护活跃寻路生物，消除 ServerLevel.sendBlockUpdated() 中碰撞箱变化时的全维度遍历开销。",
-	"carpet.rule.optimizeNavigationBlockUpdates.extra.0": "100% 保持原版寻路重算语义。若服务端同时安装了 Lithium，请在 config/lithium.properties 中添加 mixin.entity.inactive_navigations=false 并重启服务端以启用本优化。",
+	"carpet.rule.optimizeNavigationBlockUpdates.desc": "使用 64x64 格空间分桶索引维护活跃寻路生物，减少 ServerLevel.sendBlockUpdated() 中碰撞箱变化时的全维度遍历开销。",
+	"carpet.rule.optimizeNavigationBlockUpdates.extra.0": "多目标和骑乘命中无需全量扫描。重算顺序可能变化，保留共享导航的重复调用。若服务端同时安装了 Lithium，请在 config/lithium.properties 中添加 mixin.entity.inactive_navigations=false 并重启服务端以启用本优化。",
 
 	"carpet.rule.verifySpatialNavigationIndex.name": "空间寻路索引影子校验",
-	"carpet.rule.verifySpatialNavigationIndex.desc": "optimizeNavigationBlockUpdates 的调试校验开关：在 sendBlockUpdated() 中同时比对空间索引与原版全量遍历结果，发现漏检时打印详细日志。",
+	"carpet.rule.verifySpatialNavigationIndex.desc": "optimizeNavigationBlockUpdates 的调试校验开关：在 sendBlockUpdated() 中同时比对空间索引与原版全量遍历结果，按对象身份检查命中次数，忽略顺序，发现差异时限流记录并使用原版结果。",
 	"carpet.rule.verifySpatialNavigationIndex.extra.0": "仅用于调试与原版等价性验证；开启时会额外执行原版全量遍历，请勿在生产环境长期开启。"
 }

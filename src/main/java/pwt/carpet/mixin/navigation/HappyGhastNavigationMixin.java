@@ -11,6 +11,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import pwt.carpet.PwtCarpetSettings;
 import pwt.carpet.navigation.SpatialNavigationEntry;
 import pwt.carpet.navigation.SpatialNavigationIndex;
+import pwt.carpet.navigation.SpatialNavigationMob;
 import pwt.carpet.navigation.SpatialNavigationServerLevel;
 
 /**
@@ -26,13 +27,13 @@ public abstract class HappyGhastNavigationMixin {
 	@Inject(method = {"adultGhastSetup", "babyGhastSetup"}, at = @At("HEAD"))
 	private void pwt$beforeNavigationSwap(CallbackInfo ci) {
 		Mob self = (Mob) (Object) this;
-		PathNavigation oldNav = self.getNavigation();
+		PathNavigation oldNav = ((SpatialNavigationMob) self).pwt$getOwnNavigation();
 		if (oldNav != null) {
 			SpatialNavigationEntry entry = (SpatialNavigationEntry) oldNav;
 			this.pwt$wasNavigationRegistered = entry.pwt$isRegisteredInWorld();
 			entry.pwt$setRegisteredInWorld(false);
 			if (self.level() instanceof SpatialNavigationServerLevel spatialLevel) {
-				spatialLevel.pwt$getSpatialNavigationIndex().remove(oldNav);
+				spatialLevel.pwt$getSpatialNavigationIndex().remove(entry);
 			}
 		} else {
 			this.pwt$wasNavigationRegistered = false;
@@ -46,14 +47,15 @@ public abstract class HappyGhastNavigationMixin {
 		}
 		this.pwt$wasNavigationRegistered = false;
 		Mob self = (Mob) (Object) this;
-		PathNavigation newNav = self.getNavigation();
+		PathNavigation newNav = ((SpatialNavigationMob) self).pwt$getOwnNavigation();
 		if (newNav != null && !self.isRemoved()) {
-			((SpatialNavigationEntry) newNav).pwt$setRegisteredInWorld(true);
+			SpatialNavigationEntry entry = (SpatialNavigationEntry) newNav;
+			entry.pwt$setRegisteredInWorld(true);
 			if (PwtCarpetSettings.optimizeNavigationBlockUpdates
 				&& self.level() instanceof SpatialNavigationServerLevel spatialLevel) {
-				SpatialNavigationIndex<PathNavigation> index = spatialLevel.pwt$getSpatialNavigationIndex();
+				SpatialNavigationIndex<SpatialNavigationEntry> index = spatialLevel.pwt$getSpatialNavigationIndex();
 				if (index.isSynced()) {
-					index.update(newNav);
+					index.update(entry);
 				}
 			}
 		}

@@ -31,7 +31,7 @@
 * **默认值**：`false`
 * **分类**：`OPTIMIZATION`、`PWT`
 * **说明**：将 `Level.blockEntityTickers` 替换为 `CompactingTickerList`，在 `Level.tickBlockEntities()` 中以单趟双指针原地压缩替代 `ArrayList.fastRemove()` 的 $O(N^2)$ 拷贝开销。
-* **原版等价与兼容性**：严格保持原有方块实体遍历顺序（绝不使用 swap-remove），不修改 `tickBlockEntities()` 循环体字节码，与 Lithium、Carpet 及其附属完全兼容。支持运行时热切换。
+* **原版等价与兼容性**：严格保持原有方块实体遍历顺序（绝不使用 swap-remove），不修改 `tickBlockEntities()` 循环体字节码，若初始化时发现未知的列表实现，将保留该实现并跳过优化。支持运行时热切换。
 
 ### `optimizeNavigationBlockUpdates`
 
@@ -39,8 +39,8 @@
 * **类型**：`boolean`
 * **默认值**：`false`
 * **分类**：`OPTIMIZATION`、`PWT`
-* **说明**：使用 64×64 格（4×4 区块）空间分桶索引（含超长路径全局溢出集与实体位移漂移边界检测）维护活跃的 `PathNavigation`，消除 `ServerLevel.sendBlockUpdated()` 中碰撞箱变化引发的全维度遍历。
-* **原版等价性**：100% 保持原版 `PathNavigation.shouldRecomputePath(BlockPos)` 判定语义；支持运行时开关（开启时自动全量重建索引）。
+* **说明**：使用 64×64 格（4×4 区块）空间分桶索引（含超长路径全局溢出集与实体位移漂移边界检测）维护活跃的 `PathNavigation`，减少碰撞箱变化引发的全维度遍历。查询检查当前分桶、超长路径和骑乘生物。多目标或骑乘命中无需回退全维度扫描。不同导航的重算顺序可能变化，共享导航仍按原版次数调用。
+* **原版等价性**：沿用原版 `PathNavigation.shouldRecomputePath(BlockPos)` 判定语义；支持运行时开关（开启时自动全量重建索引）。
 * **Lithium 共存配置**：该优化与 Lithium 的 `mixin.entity.inactive_navigations` 职责重叠。`PwtMixinPlugin` 会自动检测冲突：如果 Lithium 启用了该模块，本模组会自动跳过空间寻路相关 Mixin 以避免启动崩溃并输出警告日志。如需启用本优化，请在 `config/lithium.properties` 中添加：
 
 ```properties
@@ -54,8 +54,8 @@ mixin.entity.inactive_navigations=false
 * **中文名**：空间寻路索引影子校验
 * **类型**：`boolean`
 * **默认值**：`false`
-* **分类**：`OPTIMIZATION`、`PWT`
-* **说明**：`optimizeNavigationBlockUpdates` 的调试校验开关。开启后，在每次 `sendBlockUpdated()` 中同步比对空间索引与原版全量遍历结果；若发现任何漏检，立即输出方块坐标、生物类型、实体位置、路径终点与剩余节点数等详细日志。仅用于调试与等价性验证，生产环境请保持关闭。
+* **分类**：`PWT`
+* **说明**：`optimizeNavigationBlockUpdates` 的调试校验开关。开启后，在每次 `sendBlockUpdated()` 中同步比对空间索引与原版全量遍历结果；按对象身份比较命中次数，忽略顺序。若有差异，本次使用原版结果，并记录首个差异位置及相关实体信息（每个维度每 20 游戏刻最多 10 条）。仅用于调试与等价性验证，生产环境请保持关闭。
 
 游戏内切换示例：
 

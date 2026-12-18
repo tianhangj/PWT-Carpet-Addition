@@ -10,10 +10,10 @@
 	"carpet.rule.optimizeBlockEntityTickerRemoval.extra.0": "Preserves exact vanilla block entity tick order (no swap-remove) and keeps Level.tickBlockEntities() bytecode intact for full compatibility with Lithium and other Carpet extensions.",
 
 	"carpet.rule.optimizeNavigationBlockUpdates.name": "Optimize Navigation Block Updates",
-	"carpet.rule.optimizeNavigationBlockUpdates.desc": "Indexes active PathNavigation instances in a 64x64-block spatial hash grid to avoid full-dimension mob scans on collision-changing block updates in ServerLevel.sendBlockUpdated().",
-	"carpet.rule.optimizeNavigationBlockUpdates.extra.0": "Preserves 100% vanilla path recomputation semantics. If Lithium is installed, add 'mixin.entity.inactive_navigations=false' to config/lithium.properties and restart the server so PWT's spatial navigation mixins can load without conflict.",
+	"carpet.rule.optimizeNavigationBlockUpdates.desc": "Indexes active PathNavigation instances in a 64x64-block spatial hash grid to reduce full-dimension mob scans on collision-changing block updates in ServerLevel.sendBlockUpdated().",
+	"carpet.rule.optimizeNavigationBlockUpdates.extra.0": "Multiple hits and riders avoid a full scan. Recompute order may change, but shared navigations retain repeated calls. If Lithium is installed, add 'mixin.entity.inactive_navigations=false' to config/lithium.properties and restart the server so PWT's spatial navigation mixins can load without conflict.",
 
 	"carpet.rule.verifySpatialNavigationIndex.name": "Verify Spatial Navigation Index",
-	"carpet.rule.verifySpatialNavigationIndex.desc": "Debug shadow-verification mode for optimizeNavigationBlockUpdates. Compares spatial index query results against a full vanilla scan of navigatingMobs and logs any missed navigation in detail.",
+	"carpet.rule.verifySpatialNavigationIndex.desc": "Debug shadow-verification mode for optimizeNavigationBlockUpdates. Compares spatial index query results against a full vanilla scan of navigatingMobs by identity and multiplicity, ignoring order. On mismatch, uses the vanilla result and rate-limits error logs.",
 	"carpet.rule.verifySpatialNavigationIndex.extra.0": "Intended for debugging and parity verification only; incurs full vanilla scan overhead while enabled."
 }

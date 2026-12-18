@@ -22,6 +22,7 @@ public class SpatialNavigationIndex<T extends SpatialNavigationEntry> {
 
 	private final Long2ObjectOpenHashMap<ReferenceOpenHashSet<T>> regionMap = new Long2ObjectOpenHashMap<>();
 	private final ReferenceOpenHashSet<T> globalNavigations = new ReferenceOpenHashSet<>();
+	private int globalPeakSize = 0;
 	private boolean synced = false;
 
 	public static long packRegion(int rx, int rz) {
@@ -60,16 +61,26 @@ public class SpatialNavigationIndex<T extends SpatialNavigationEntry> {
 		int endZ = nav.pwt$getPathEndZ();
 		int radius = Math.max(0, nav.pwt$getPathMaxRadius());
 
-		// Conservative static XZ bounding box:
-		// While mob stays within [mobFloor - DRIFT_MARGIN, mobCeil + DRIFT_MARGIN],
-		// any pos satisfying pos.closerToCenterThan((mob + end) / 2, R) has
-		// |pos + 0.5 - mid| < R, so pos strictly lies inside
-		// [min(mobFloor, end) - R - DRIFT_MARGIN - 1, max(mobCeil, end) + R + DRIFT_MARGIN + 1].
-		int expand = radius + DRIFT_MARGIN + 1;
-		int minRx = toRegionCoord(Math.min(mobFloorX, endX) - expand);
-		int maxRx = toRegionCoord(Math.max(mobCeilX, endX) + expand);
-		int minRz = toRegionCoord(Math.min(mobFloorZ, endZ) - expand);
-		int maxRz = toRegionCoord(Math.max(mobCeilZ, endZ) + expand);
+		int driftMinX = mobFloorX - DRIFT_MARGIN;
+		int driftMaxX = mobCeilX + DRIFT_MARGIN;
+		int driftMinZ = mobFloorZ - DRIFT_MARGIN;
+		int driftMaxZ = mobCeilZ + DRIFT_MARGIN;
+
+		// Conservative static XZ bounding box around the midpoint (mob + end) / 2:
+		// While mob stays within [driftMin, driftMax], midpoint lies in
+		// [(end + driftMin) / 2.0, (end + driftMax) / 2.0].
+		// Any pos satisfying pos.closerToCenterThan(mid, R) has |pos + 0.5 - mid| < R, so:
+		//   pos >= floor((end + driftMin) / 2) - R - 1
+		//   pos <= ceil((end + driftMax) / 2) + R
+		long minBlockX = Math.floorDiv((long) endX + driftMinX, 2L) - (long) radius - 1L;
+		long maxBlockX = Math.floorDiv((long) endX + driftMaxX + 1L, 2L) + (long) radius;
+		long minBlockZ = Math.floorDiv((long) endZ + driftMinZ, 2L) - (long) radius - 1L;
+		long maxBlockZ = Math.floorDiv((long) endZ + driftMaxZ + 1L, 2L) + (long) radius;
+
+		int minRx = (int) (minBlockX >> REGION_SHIFT);
+		int maxRx = (int) (maxBlockX >> REGION_SHIFT);
+		int minRz = (int) (minBlockZ >> REGION_SHIFT);
+		int maxRz = (int) (maxBlockZ >> REGION_SHIFT);
 
 		long spanX = (long) maxRx - (long) minRx + 1L;
 		long spanZ = (long) maxRz - (long) minRz + 1L;
@@ -77,12 +88,7 @@ public class SpatialNavigationIndex<T extends SpatialNavigationEntry> {
 			|| spanZ > MAX_BUCKET_COUNT
 			|| (spanX * spanZ) > MAX_BUCKET_COUNT;
 
-		nav.pwt$setDriftBounds(
-			mobFloorX - DRIFT_MARGIN,
-			mobCeilX + DRIFT_MARGIN,
-			mobFloorZ - DRIFT_MARGIN,
-			mobCeilZ + DRIFT_MARGIN
-		);
+		nav.pwt$setDriftBounds(driftMinX, driftMaxX, driftMinZ, driftMaxZ);
 
 		if (nav.pwt$isIndexed()) {
 			if (useGlobal && nav.pwt$isGlobalOverflow()) {
@@ -101,6 +107,10 @@ public class SpatialNavigationIndex<T extends SpatialNavigationEntry> {
 
 		if (useGlobal) {
 			this.globalNavigations.add(nav);
+			int globalSize = this.globalNavigations.size();
+			if (globalSize > this.globalPeakSize) {
+				this.globalPeakSize = globalSize;
+			}
 			nav.pwt$setGlobalOverflow(true);
 			nav.pwt$setIndexed(true);
 		} else {
@@ -130,6 +140,14 @@ public class SpatialNavigationIndex<T extends SpatialNavigationEntry> {
 		}
 		if (nav.pwt$isGlobalOverflow()) {
 			this.globalNavigations.remove(nav);
+			int globalSize = this.globalNavigations.size();
+			if (globalSize == 0) {
+				this.globalNavigations.trim(16);
+				this.globalPeakSize = 0;
+			} else if (this.globalPeakSize >= 64 && globalSize * 4 <= this.globalPeakSize) {
+				this.globalNavigations.trim(Math.max(16, globalSize * 2));
+				this.globalPeakSize = globalSize;
+			}
 		} else {
 			int minRx = nav.pwt$getMinRx();
 			int maxRx = nav.pwt$getMaxRx();
@@ -143,9 +161,14 @@ public class SpatialNavigationIndex<T extends SpatialNavigationEntry> {
 						bucket.remove(nav);
 						if (bucket.isEmpty()) {
 							this.regionMap.remove(key);
+						} else if (bucket.size() <= 8) {
+							bucket.trim(16);
 						}
 					}
 				}
+			}
+			if (this.regionMap.isEmpty()) {
+				this.regionMap.trim(16);
 			}
 		}
 		nav.pwt$setIndexed(false);
@@ -207,7 +230,10 @@ public class SpatialNavigationIndex<T extends SpatialNavigationEntry> {
 			nav.pwt$setGlobalOverflow(false);
 		}
 		this.regionMap.clear();
+		this.regionMap.trim(16);
 		this.globalNavigations.clear();
+		this.globalNavigations.trim(16);
+		this.globalPeakSize = 0;
 		this.synced = false;
 	}
 

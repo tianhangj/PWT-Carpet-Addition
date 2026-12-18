@@ -196,6 +196,10 @@ class SpatialNavigationIndexTest {
 			);
 			return pos.closerToCenterThan(mid, (double) (this.nodeCount - this.nextNodeIndex));
 		}
+
+		@Override
+		public void pwt$onNavigationTicked() {
+		}
 	}
 
 	@Test
@@ -373,5 +377,99 @@ class SpatialNavigationIndexTest {
 		}
 		assertEquals(0, index.getBucketCount());
 		assertEquals(0, index.getGlobalCount());
+	}
+
+	@Test
+	void transitionsBetweenGlobalOverflowAndRegionalBuckets() {
+		SpatialNavigationIndex<FakeNavigation> index = new SpatialNavigationIndex<>();
+		FakeNavigation nav = new FakeNavigation()
+			.setMobPos(0.5, 64.0, 0.5)
+			.setPath(300, 64, 300, 450, 0);
+
+		// Long path -> global overflow
+		index.update(nav);
+		assertTrue(nav.pwt$isGlobalOverflow());
+		assertEquals(1, index.getGlobalCount());
+		assertEquals(0, index.getBucketCount());
+
+		// Short path -> migrates back to regional buckets and removes from global overflow
+		nav.setPath(10, 64, 10, 15, 0);
+		index.update(nav);
+		assertFalse(nav.pwt$isGlobalOverflow());
+		assertEquals(0, index.getGlobalCount());
+		assertTrue(index.getBucketCount() > 0);
+
+		List<FakeNavigation> out = new ArrayList<>();
+		index.collectAffected(new BlockPos(5, 64, 5), out);
+		assertEquals(List.of(nav), out);
+
+		// Long path again -> migrates back to global overflow and cleans buckets
+		nav.setPath(300, 64, 300, 450, 0);
+		index.update(nav);
+		assertTrue(nav.pwt$isGlobalOverflow());
+		assertEquals(1, index.getGlobalCount());
+		assertEquals(0, index.getBucketCount());
+	}
+
+	@Test
+	void largeWorldBorderNegativeCoordinatesParity() {
+		SpatialNavigationIndex<FakeNavigation> index = new SpatialNavigationIndex<>();
+		int border = 29_999_900;
+		FakeNavigation negNav = new FakeNavigation()
+			.setMobPos(-border - 0.5, 64.0, -border - 0.5)
+			.setPath(-border + 20, 64, -border + 20, 35, 0);
+		FakeNavigation posNav = new FakeNavigation()
+			.setMobPos(border + 0.5, 64.0, border + 0.5)
+			.setPath(border - 20, 64, border - 20, 35, 0);
+
+		index.update(negNav);
+		index.update(posNav);
+		assertFalse(negNav.pwt$isGlobalOverflow());
+		assertFalse(posNav.pwt$isGlobalOverflow());
+
+		List<FakeNavigation> negOut = new ArrayList<>();
+		index.collectAffected(new BlockPos(-border + 10, 64, -border + 10), negOut);
+		assertEquals(List.of(negNav), negOut);
+
+		List<FakeNavigation> posOut = new ArrayList<>();
+		index.collectAffected(new BlockPos(border - 10, 64, border - 10), posOut);
+		assertEquals(List.of(posNav), posOut);
+
+		index.remove(negNav);
+		index.remove(posNav);
+		assertEquals(0, index.getBucketCount());
+		assertEquals(0, index.getGlobalCount());
+	}
+
+	@Test
+	void globalOverflowRemainsAccurateAfterLargeSpikeAndShrink() {
+		SpatialNavigationIndex<FakeNavigation> index = new SpatialNavigationIndex<>();
+		List<FakeNavigation> navs = new ArrayList<>();
+		for (int i = 0; i < 200; i++) {
+			FakeNavigation nav = new FakeNavigation()
+				.setMobPos(i, 64.0, i)
+				.setPath(i + 300, 64, i + 300, 450, 0);
+			navs.add(nav);
+			index.update(nav);
+		}
+		assertEquals(200, index.getGlobalCount());
+
+		// Remove 195 entries to trigger peak-based trim on globalNavigations
+		for (int i = 0; i < 195; i++) {
+			index.remove(navs.get(i));
+		}
+		assertEquals(5, index.getGlobalCount());
+
+		List<FakeNavigation> remaining = navs.subList(195, 200);
+		List<FakeNavigation> out = new ArrayList<>();
+		index.collectAffected(new BlockPos(347, 64, 347), out);
+		assertEquals(new HashSet<>(remaining), new HashSet<>(out));
+
+		// Remove remaining 5 entries to trigger empty trim
+		for (FakeNavigation nav : remaining) {
+			index.remove(nav);
+		}
+		assertEquals(0, index.getGlobalCount());
+		assertEquals(0, index.getBucketCount());
 	}
 }
