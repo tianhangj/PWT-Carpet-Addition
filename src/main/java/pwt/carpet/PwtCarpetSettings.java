@@ -34,6 +34,9 @@ public class PwtCarpetSettings {
 	)
 	public static boolean verifySpatialNavigationIndex = false;
 
+	@Rule(categories = {RuleCategory.COMMAND, PWT})
+	public static boolean allowCheckCarpetRules = false;
+
 	public static class SpatialNavigationValidator extends Validator<Boolean> {
 		@Override
 		public Boolean validate(

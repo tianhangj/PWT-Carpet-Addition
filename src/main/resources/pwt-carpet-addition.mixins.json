@@ -7,6 +7,7 @@
 	"mixins": [
 		"InventoryChangeTriggerMixin",
 		"LevelBlockEntityTickersMixin",
+		"SettingsManagerMixin",
 		"navigation.EntityNavigationMixin",
 		"navigation.HappyGhastNavigationMixin",
 		"navigation.MobNavigationMixin",

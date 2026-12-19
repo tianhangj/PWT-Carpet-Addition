@@ -15,5 +15,9 @@
 
 	"carpet.rule.verifySpatialNavigationIndex.name": "Verify Spatial Navigation Index",
 	"carpet.rule.verifySpatialNavigationIndex.desc": "Debug shadow-verification mode for optimizeNavigationBlockUpdates. Compares spatial index query results against a full vanilla scan of navigatingMobs by identity and multiplicity, ignoring order. On mismatch, uses the vanilla result and rate-limits error logs.",
-	"carpet.rule.verifySpatialNavigationIndex.extra.0": "Intended for debugging and parity verification only; incurs full vanilla scan overhead while enabled."
+	"carpet.rule.verifySpatialNavigationIndex.extra.0": "Intended for debugging and parity verification only; incurs full vanilla scan overhead while enabled.",
+
+	"carpet.rule.allowCheckCarpetRules.name": "Allow Non-OPs to Check Carpet Rules",
+	"carpet.rule.allowCheckCarpetRules.desc": "Allows non-op players to inspect Carpet rules using /carpet, /carpet list, and /carpet <rule> with the same output as operators.",
+	"carpet.rule.allowCheckCarpetRules.extra.0": "Read-only access: modifying rule values (/carpet <rule> <value>) and defaults (/carpet setDefault, /carpet removeDefault) still requires Carpet's configured carpetCommandPermissionLevel."
 }

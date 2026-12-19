@@ -15,5 +15,9 @@
 
 	"carpet.rule.verifySpatialNavigationIndex.name": "空间寻路索引影子校验",
 	"carpet.rule.verifySpatialNavigationIndex.desc": "optimizeNavigationBlockUpdates 的调试校验开关：在 sendBlockUpdated() 中同时比对空间索引与原版全量遍历结果，按对象身份检查命中次数，忽略顺序，发现差异时限流记录并使用原版结果。",
-	"carpet.rule.verifySpatialNavigationIndex.extra.0": "仅用于调试与原版等价性验证；开启时会额外执行原版全量遍历，请勿在生产环境长期开启。"
+	"carpet.rule.verifySpatialNavigationIndex.extra.0": "仅用于调试与原版等价性验证；开启时会额外执行原版全量遍历，请勿在生产环境长期开启。",
+
+	"carpet.rule.allowCheckCarpetRules.name": "允许非 OP 查看 Carpet 规则",
+	"carpet.rule.allowCheckCarpetRules.desc": "允许非 OP 玩家使用 /carpet、/carpet list 与 /carpet <rule> 查看 Carpet 规则设置，返回结果与 OP 一致。",
+	"carpet.rule.allowCheckCarpetRules.extra.0": "仅允许只读查看：修改规则值（/carpet <rule> <value>）以及修改或移除默认值（/carpet setDefault、/carpet removeDefault）仍需满足 Carpet 配置的 carpetCommandPermissionLevel 权限。"
 }

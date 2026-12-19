@@ -57,6 +57,14 @@ mixin.entity.inactive_navigations=false
 * **分类**：`PWT`
 * **说明**：`optimizeNavigationBlockUpdates` 的调试校验开关。开启后，在每次 `sendBlockUpdated()` 中同步比对空间索引与原版全量遍历结果；按对象身份比较命中次数，忽略顺序。若有差异，本次使用原版结果，并记录首个差异位置及相关实体信息（每个维度每 20 游戏刻最多 10 条）。仅用于调试与等价性验证，生产环境请保持关闭。
 
+### `allowCheckCarpetRules`
+
+* **中文名**：允许非 OP 查看 Carpet 规则
+* **类型**：`boolean`
+* **默认值**：`false`
+* **分类**：`COMMAND`、`PWT`
+* **说明**：允许非 OP 玩家执行 `/carpet`、`/carpet list`（含 `defaults` 与分类标签）和 `/carpet <rule>` 查看 Carpet 设置，返回内容与 OP 一致；同时保持只读限制，非 OP 无法修改规则值（`/carpet <rule> <value>`），也无法修改或移除默认值（`/carpet setDefault`、`/carpet removeDefault`）。支持运行时热切换并自动向在线玩家同步命令树。
+
 游戏内切换示例：
 
 ```text
