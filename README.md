@@ -1,6 +1,6 @@
 # PWT-Carpet-Addition
 
-一个面向生电与高性能服务端的 Minecraft Fabric Carpet 附属模组，专注于假人高频交互、大型活塞阵/世吞与高密度寻路生物场景下的服务端主线程（MSPT）优化。
+一个面向生电与高性能服务端的 Minecraft Fabric Carpet 附属模组，专注于假人高频交互与高密度寻路生物场景下的服务端主线程（MSPT）优化。
 
 ## 环境与版本要求
 
@@ -23,15 +23,6 @@
 * **分类**：`OPTIMIZATION`、`PWT`
 * **说明**：阻止假人（`EntityPlayerMPFake`）触发 `InventoryChangeTrigger.trigger()`，跳过假人的物品栏进度与配方书解锁检测。在假人高频交互容器、连点右键或高速拾取物品的场景下，可显著降低服务端主线程（MSPT）开销。
 * **注意**：开启后，依赖假人背包变动触发的自定义进度或数据包奖励将不再生效。
-
-### `optimizeBlockEntityTickerRemoval`
-
-* **中文名**：优化方块实体 Ticker 移除
-* **类型**：`boolean`
-* **默认值**：`false`
-* **分类**：`OPTIMIZATION`、`PWT`
-* **说明**：将 `Level.blockEntityTickers` 替换为 `CompactingTickerList`，在 `Level.tickBlockEntities()` 中以单趟双指针原地压缩替代 `ArrayList.fastRemove()` 的 $O(N^2)$ 拷贝开销。
-* **原版等价与兼容性**：严格保持原有方块实体遍历顺序（绝不使用 swap-remove），不修改 `tickBlockEntities()` 循环体字节码，若初始化时发现未知的列表实现，将保留该实现并跳过优化。支持运行时热切换。
 
 ### `optimizeNavigationBlockUpdates`
 
@@ -68,9 +59,7 @@ mixin.entity.inactive_navigations=false
 游戏内切换示例：
 
 ```text
-/carpet optimizeBlockEntityTickerRemoval true
 /carpet optimizeNavigationBlockUpdates true
-/carpet setDefault optimizeBlockEntityTickerRemoval true
 /carpet setDefault optimizeNavigationBlockUpdates true
 ```
 

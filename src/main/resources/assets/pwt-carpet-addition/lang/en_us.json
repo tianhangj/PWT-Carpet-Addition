@@ -5,10 +5,6 @@
 	"carpet.rule.disableFakePlayerInventoryChangeTrigger.desc": "Prevents Carpet fake players (EntityPlayerMPFake) from triggering InventoryChangeTrigger.trigger(), skipping inventory advancement and recipe book unlock checks for fake players.",
 	"carpet.rule.disableFakePlayerInventoryChangeTrigger.extra.0": "Significantly reduces server main-thread (MSPT) overhead when fake players rapidly interact with containers, spam right-click, or pick up items at high rates. Note: When enabled, custom advancements or datapack rewards that rely on fake player inventory changes will no longer trigger.",
 
-	"carpet.rule.optimizeBlockEntityTickerRemoval.name": "Optimize Block Entity Ticker Removal",
-	"carpet.rule.optimizeBlockEntityTickerRemoval.desc": "Uses single-pass two-pointer in-place compaction when removing finished block entity tickers during Level.tickBlockEntities(), eliminating O(N^2) ArrayList.fastRemove() array copies.",
-	"carpet.rule.optimizeBlockEntityTickerRemoval.extra.0": "Preserves exact vanilla block entity tick order (no swap-remove) and keeps Level.tickBlockEntities() bytecode intact for full compatibility with Lithium and other Carpet extensions.",
-
 	"carpet.rule.optimizeNavigationBlockUpdates.name": "Optimize Navigation Block Updates",
 	"carpet.rule.optimizeNavigationBlockUpdates.desc": "Indexes active PathNavigation instances in a 64x64-block spatial hash grid to reduce full-dimension mob scans on collision-changing block updates in ServerLevel.sendBlockUpdated().",
 	"carpet.rule.optimizeNavigationBlockUpdates.extra.0": "Multiple hits and riders avoid a full scan. Recompute order may change, but shared navigations retain repeated calls. If Lithium is installed, add 'mixin.entity.inactive_navigations=false' to config/lithium.properties and restart the server so PWT's spatial navigation mixins can load without conflict.",

@@ -19,9 +19,6 @@ public class PwtCarpetSettings {
 	@Rule(categories = {RuleCategory.OPTIMIZATION, PWT})
 	public static boolean disableFakePlayerInventoryChangeTrigger = false;
 
-	@Rule(categories = {RuleCategory.OPTIMIZATION, PWT})
-	public static boolean optimizeBlockEntityTickerRemoval = false;
-
 	@Rule(
 		categories = {RuleCategory.OPTIMIZATION, PWT},
 		validators = SpatialNavigationValidator.class
