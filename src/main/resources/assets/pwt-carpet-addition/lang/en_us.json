@@ -15,5 +15,9 @@
 
 	"carpet.rule.allowCheckCarpetRules.name": "Allow Non-OPs to Check Carpet Rules",
 	"carpet.rule.allowCheckCarpetRules.desc": "Allows non-op players to inspect Carpet rules using /carpet, /carpet list, and /carpet <rule> with the same output as operators.",
-	"carpet.rule.allowCheckCarpetRules.extra.0": "Read-only access: modifying rule values (/carpet <rule> <value>) and defaults (/carpet setDefault, /carpet removeDefault) still requires Carpet's configured carpetCommandPermissionLevel."
+	"carpet.rule.allowCheckCarpetRules.extra.0": "Read-only access: modifying rule values (/carpet <rule> <value>) and defaults (/carpet setDefault, /carpet removeDefault) still requires Carpet's configured carpetCommandPermissionLevel.",
+
+	"carpet.rule.lazyTisTileEntitySubStage.name": "Lazy TIS TileEntity SubStage",
+	"carpet.rule.lazyTisTileEntitySubStage.desc": "Lazily constructs Carpet TIS Addition's TileEntitySubStage, Optional wrapper, and TickPhase during block entity ticking, materializing them only when MicroTimingLogger.getTickPhase() is actually read.",
+	"carpet.rule.lazyTisTileEntitySubStage.extra.0": "100% behavior-equivalent to Carpet TIS Addition's microTiming logger while eliminating per-block-entity per-tick hot-path allocations and GC pressure. Only active when Carpet TIS Addition is installed."
 }

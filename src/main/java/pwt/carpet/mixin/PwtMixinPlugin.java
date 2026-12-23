@@ -21,19 +21,33 @@ import java.util.Set;
  *
  * <p>Detects whether Lithium's {@code mixin.entity.inactive_navigations} is active and safely
  * skips PWT's spatial navigation mixins to avoid Mixin conflicts on {@code ServerLevel.sendBlockUpdated}.
+ * Also guards optional Carpet TIS Addition compatibility mixins behind {@code carpet-tis-addition} detection.
  */
 public class PwtMixinPlugin implements IMixinConfigPlugin {
 	private static final Logger LOGGER = LoggerFactory.getLogger("pwt-carpet-addition");
 	private static final String NAVIGATION_MIXIN_PREFIX = "pwt.carpet.mixin.navigation.";
+	private static final String TIS_MOD_ID = "carpet-tis-addition";
+	private static final String TIS_MIXIN_PREFIX = "pwt.carpet.mixin.tis.";
 	private static volatile boolean lithiumNavigationConflictDetected = false;
+	private static volatile boolean tisAdditionLoaded = false;
 
 	public static boolean isLithiumNavigationConflictDetected() {
 		return lithiumNavigationConflictDetected;
 	}
 
+	public static boolean isTisAdditionLoaded() {
+		return tisAdditionLoaded;
+	}
+
 	@Override
 	public void onLoad(String mixinPackage) {
 		FabricLoader loader = FabricLoader.getInstance();
+		tisAdditionLoaded = loader.isModLoaded(TIS_MOD_ID);
+		if (tisAdditionLoaded) {
+			LOGGER.info(
+				"[PWT-Carpet-Addition] Carpet TIS Addition detected; lazy TileEntitySubStage optimization mixins will be applied."
+			);
+		}
 		if (loader.isModLoaded("lithium")) {
 			Path lithiumConfig = loader.getConfigDir().resolve("lithium.properties");
 			boolean disabled = isLithiumInactiveNavigationsDisabled(lithiumConfig, System.getProperties());
@@ -107,7 +121,14 @@ public class PwtMixinPlugin implements IMixinConfigPlugin {
 
 	@Override
 	public boolean shouldApplyMixin(String targetClassName, String mixinClassName) {
-		if (lithiumNavigationConflictDetected && mixinClassName.startsWith(NAVIGATION_MIXIN_PREFIX)) {
+		return shouldApplyMixin(lithiumNavigationConflictDetected, tisAdditionLoaded, mixinClassName);
+	}
+
+	static boolean shouldApplyMixin(boolean lithiumConflict, boolean tisLoaded, String mixinClassName) {
+		if (lithiumConflict && mixinClassName.startsWith(NAVIGATION_MIXIN_PREFIX)) {
+			return false;
+		}
+		if (!tisLoaded && mixinClassName.startsWith(TIS_MIXIN_PREFIX)) {
 			return false;
 		}
 		return true;

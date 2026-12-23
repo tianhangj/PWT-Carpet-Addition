@@ -15,5 +15,9 @@
 
 	"carpet.rule.allowCheckCarpetRules.name": "允许非 OP 查看 Carpet 规则",
 	"carpet.rule.allowCheckCarpetRules.desc": "允许非 OP 玩家使用 /carpet、/carpet list 与 /carpet <rule> 查看 Carpet 规则设置，返回结果与 OP 一致。",
-	"carpet.rule.allowCheckCarpetRules.extra.0": "仅允许只读查看：修改规则值（/carpet <rule> <value>）以及修改或移除默认值（/carpet setDefault、/carpet removeDefault）仍需满足 Carpet 配置的 carpetCommandPermissionLevel 权限。"
+	"carpet.rule.allowCheckCarpetRules.extra.0": "仅允许只读查看：修改规则值（/carpet <rule> <value>）以及修改或移除默认值（/carpet setDefault、/carpet removeDefault）仍需满足 Carpet 配置的 carpetCommandPermissionLevel 权限。",
+
+	"carpet.rule.lazyTisTileEntitySubStage.name": "懒构造 TIS 方块实体微时序子阶段",
+	"carpet.rule.lazyTisTileEntitySubStage.desc": "对 Carpet TIS Addition 方块实体微时序追踪中的 TileEntitySubStage 进行懒构造，仅在 MicroTimingLogger.getTickPhase() 实际被读取时才物化 TileEntitySubStage 与 TickPhase。",
+	"carpet.rule.lazyTisTileEntitySubStage.extra.0": "在完全保留 TIS microTiming 所有功能与文案的前提下，消除每 tick 每个方块实体无条件分配 TileEntitySubStage / Optional / TickPhase 带来的主线程开销与 GC 压力。仅在安装 Carpet TIS Addition 时生效。"
 }

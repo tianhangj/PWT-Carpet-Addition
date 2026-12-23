@@ -12,6 +12,9 @@
 	"entrypoints": {
 		"main": [
 			"pwt.carpet.PwtCarpetAddition"
+		],
+		"mixinsquared": [
+			"pwt.carpet.mixin.PwtMixinCanceller"
 		]
 	},
 	"mixins": [

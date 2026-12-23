@@ -34,6 +34,12 @@ public class PwtCarpetSettings {
 	@Rule(categories = {RuleCategory.COMMAND, PWT})
 	public static boolean allowCheckCarpetRules = false;
 
+	@Rule(
+		categories = {RuleCategory.OPTIMIZATION, PWT},
+		validators = LazyTisTileEntitySubStageValidator.class
+	)
+	public static boolean lazyTisTileEntitySubStage = false;
+
 	public static class SpatialNavigationValidator extends Validator<Boolean> {
 		@Override
 		public Boolean validate(
@@ -95,6 +101,27 @@ public class PwtCarpetSettings {
 					),
 					false
 				);
+			}
+			return newValue;
+		}
+	}
+
+	public static class LazyTisTileEntitySubStageValidator extends Validator<Boolean> {
+		@Override
+		public Boolean validate(
+			@Nullable CommandSourceStack source,
+			CarpetRule<Boolean> changingRule,
+			Boolean newValue,
+			String userInput
+		) {
+			if (Boolean.TRUE.equals(newValue) && !PwtMixinPlugin.isTisAdditionLoaded()) {
+				String warning = "[PWT-Carpet-Addition] lazyTisTileEntitySubStage is inactive because "
+					+ "Carpet TIS Addition ('carpet-tis-addition') is not installed.";
+				PwtCarpetAddition.LOGGER.warn(warning);
+				if (source != null) {
+					source.sendFailure(Component.literal(warning));
+				}
+				return null;
 			}
 			return newValue;
 		}

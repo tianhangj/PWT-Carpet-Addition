@@ -81,4 +81,30 @@ class PwtMixinPluginTest {
 		sysChildFalse.setProperty("lithium.mixin.entity.inactive_navigations", "false");
 		assertTrue(PwtMixinPlugin.isLithiumInactiveNavigationsDisabled(config, sysChildFalse));
 	}
+
+	@Test
+	void guardsTisMixinsBehindTisModPresence() {
+		String tisBoundMixin = "pwt.carpet.mixin.tis.BoundTickingBlockEntityMixin";
+		String tisLoggerMixin = "pwt.carpet.mixin.tis.MicroTimingLoggerMixin";
+		String coreMixin = "pwt.carpet.mixin.InventoryChangeTriggerMixin";
+
+		assertFalse(PwtMixinPlugin.shouldApplyMixin(false, false, tisBoundMixin));
+		assertFalse(PwtMixinPlugin.shouldApplyMixin(false, false, tisLoggerMixin));
+		assertTrue(PwtMixinPlugin.shouldApplyMixin(false, false, coreMixin));
+
+		assertTrue(PwtMixinPlugin.shouldApplyMixin(false, true, tisBoundMixin));
+		assertTrue(PwtMixinPlugin.shouldApplyMixin(false, true, tisLoggerMixin));
+		assertTrue(PwtMixinPlugin.shouldApplyMixin(true, true, tisBoundMixin));
+	}
+
+	@Test
+	void cancelsOnlyTisDirectBlockEntityTickInvokerMixinWhenTisLoaded() {
+		String target = PwtMixinCanceller.TIS_DIRECT_BE_TICK_INVOKER_MIXIN;
+		String other = "carpettisaddition.mixins.logger.microtiming.tickstages.tileentity.WorldMixin";
+
+		assertFalse(PwtMixinCanceller.shouldCancel(false, target));
+		assertFalse(PwtMixinCanceller.shouldCancel(false, other));
+		assertTrue(PwtMixinCanceller.shouldCancel(true, target));
+		assertFalse(PwtMixinCanceller.shouldCancel(true, other));
+	}
 }

@@ -12,7 +12,9 @@
 		"navigation.MobNavigationMixin",
 		"navigation.PathNavigationMixin",
 		"navigation.ServerLevelEntityCallbacksMixin",
-		"navigation.ServerLevelNavigationMixin"
+		"navigation.ServerLevelNavigationMixin",
+		"tis.BoundTickingBlockEntityMixin",
+		"tis.MicroTimingLoggerMixin"
 	],
 	"injectors": {
 		"defaultRequire": 1

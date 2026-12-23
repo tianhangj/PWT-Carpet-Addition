@@ -23,6 +23,17 @@ repositories {
 			includeGroup "maven.modrinth"
 		}
 	}
+	exclusiveContent {
+		forRepository {
+			maven {
+				name = "Bawnorton"
+				url = "https://maven.bawnorton.com/releases"
+			}
+		}
+		filter {
+			includeGroup "com.github.bawnorton.mixinsquared"
+		}
+	}
 }
 
 dependencies {
@@ -32,6 +43,12 @@ dependencies {
 
 	// Fabric Carpet (fabric-carpet-26.1+v260402 via Modrinth Maven)
 	implementation "maven.modrinth:carpet:${project.carpet_version}"
+
+	// Carpet TIS Addition (optional compile-only compatibility)
+	compileOnly "maven.modrinth:carpet-tis-addition:${project.carpet_tis_addition_version}"
+
+	// MixinSquared (bundled via Jar-in-Jar for cancelling TIS's DirectBlockEntityTickInvokerMixin)
+	include(implementation(annotationProcessor("com.github.bawnorton.mixinsquared:mixinsquared-fabric:${project.mixinsquared_version}")))
 
 	testImplementation "org.junit.jupiter:junit-jupiter:5.11.4"
 	testRuntimeOnly "org.junit.platform:junit-platform-launcher"
