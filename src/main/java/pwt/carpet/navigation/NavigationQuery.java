@@ -2,22 +2,9 @@ package pwt.carpet.navigation;
 
 import java.util.IdentityHashMap;
 import java.util.List;
-import java.util.function.Function;
-import java.util.function.Predicate;
 
 public final class NavigationQuery {
 	private NavigationQuery() {}
-
-	/** Own paths are handled by the index. Add one hit per rider delegating to a mount. */
-	public static <M, N> void appendDelegated(List<N> hits, Iterable<M> riders,
-			Function<M, N> own, Function<M, N> effective, Predicate<N> affected) {
-		for (M rider : riders) {
-			N nav = effective.apply(rider);
-			if (nav != own.apply(rider) && affected.test(nav)) {
-				hits.add(nav);
-			}
-		}
-	}
 
 	/** Debug only. Returns the first missing vanilla occurrence, expected.size() for extras, or -1. */
 	public static int firstDifference(List<?> actual, List<?> expected) {

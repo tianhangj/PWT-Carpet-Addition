@@ -44,7 +44,9 @@ public abstract class EntityNavigationMixin {
 
 	@Unique
 	private void pwt$onVehicleChanged() {
-		if (this.level instanceof SpatialNavigationServerLevel spatialLevel && (Object) this instanceof Mob mob) {
+		if (PwtCarpetSettings.optimizeNavigationBlockUpdates
+			&& (Object) this instanceof Mob mob
+			&& this.level instanceof SpatialNavigationServerLevel spatialLevel) {
 			spatialLevel.pwt$refreshRider(mob);
 		}
 	}

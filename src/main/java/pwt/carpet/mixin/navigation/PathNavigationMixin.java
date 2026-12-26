@@ -164,8 +164,14 @@ public abstract class PathNavigationMixin implements SpatialNavigationEntry {
 	}
 
 	@Override
+	public boolean pwt$isRidingMob() {
+		return this.mob.getVehicle() instanceof Mob;
+	}
+
+	@Override
 	public boolean pwt$hasActivePath() {
-		return this.path != null
+		return !this.hasDelayedRecomputation
+			&& this.path != null
 			&& !this.path.isDone()
 			&& this.path.getNodeCount() > 0
 			&& this.path.getEndNode() != null;
@@ -200,9 +206,6 @@ public abstract class PathNavigationMixin implements SpatialNavigationEntry {
 
 	@Override
 	public boolean pwt$shouldRecomputePath(BlockPos pos) {
-		if (this.mob.getControlledVehicle() instanceof Mob) {
-			return false;
-		}
 		return this.shouldRecomputePath(pos);
 	}
 
@@ -238,7 +241,9 @@ public abstract class PathNavigationMixin implements SpatialNavigationEntry {
 		at = @At("RETURN")
 	)
 	private void pwt$onRecomputePath(CallbackInfo ci) {
-		if (!this.hasDelayedRecomputation) {
+		if (this.hasDelayedRecomputation) {
+			pwt$removeFromSpatialIndex();
+		} else {
 			pwt$syncSpatialIndex();
 		}
 	}

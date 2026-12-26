@@ -3,7 +3,6 @@ package pwt.carpet.mixin.navigation;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.llamalad7.mixinextras.sugar.Local;
-import it.unimi.dsi.fastutil.objects.ReferenceOpenHashSet;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.Mob;
@@ -11,6 +10,7 @@ import net.minecraft.world.entity.ai.navigation.PathNavigation;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.pathfinder.Node;
 import net.minecraft.world.level.pathfinder.Path;
+import org.jetbrains.annotations.Nullable;
 import org.objectweb.asm.Opcodes;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
@@ -22,11 +22,11 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import pwt.carpet.PwtCarpetAddition;
 import pwt.carpet.PwtCarpetSettings;
 import pwt.carpet.navigation.NavigationQuery;
-import pwt.carpet.navigation.VerificationLogLimiter;
+import pwt.carpet.navigation.NavigationTracker;
 import pwt.carpet.navigation.SpatialNavigationEntry;
 import pwt.carpet.navigation.SpatialNavigationIndex;
-import pwt.carpet.navigation.SpatialNavigationMob;
 import pwt.carpet.navigation.SpatialNavigationServerLevel;
+import pwt.carpet.navigation.VerificationLogLimiter;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -40,52 +40,75 @@ public abstract class ServerLevelNavigationMixin implements SpatialNavigationSer
 	@Final
 	private Set<Mob> navigatingMobs;
 
+	@Shadow
+	private boolean isUpdatingNavigations;
+
 	@Unique
-	private final SpatialNavigationIndex<SpatialNavigationEntry> pwt$spatialNavigationIndex = new SpatialNavigationIndex<>();
+	private final NavigationTracker<Mob, SpatialNavigationEntry> pwt$navigationTracker =
+		NavigationTracker.forServerLevel();
 
 	@Unique
 	private final VerificationLogLimiter pwt$verifyLogs = new VerificationLogLimiter();
 
-	@Unique
-	private final Set<Mob> pwt$riders = new ReferenceOpenHashSet<>();
-
 	@Override
-	public void pwt$refreshRider(Mob mob) {
-		if (!this.pwt$spatialNavigationIndex.isSynced()) {
-			return;
-		}
-		if (mob.isPassenger() && this.navigatingMobs.contains(mob)) {
-			this.pwt$riders.add(mob);
-		} else {
-			this.pwt$riders.remove(mob);
-		}
+	public SpatialNavigationIndex<SpatialNavigationEntry> pwt$getSpatialNavigationIndex() {
+		return this.pwt$navigationTracker.getIndex();
 	}
 
 	@Override
-	public SpatialNavigationIndex<SpatialNavigationEntry> pwt$getSpatialNavigationIndex() {
-		return this.pwt$spatialNavigationIndex;
+	public void pwt$onMobTrackingStart(Mob mob, @Nullable PathNavigation ownNav) {
+		this.pwt$navigationTracker.onMobTrackingStart(mob, (SpatialNavigationEntry) ownNav);
+	}
+
+	@Override
+	public void pwt$onMobTrackingEnd(Mob mob, @Nullable PathNavigation ownNav) {
+		this.pwt$navigationTracker.onMobTrackingEnd(mob, (SpatialNavigationEntry) ownNav);
+	}
+
+	@Override
+	public void pwt$refreshRider(Mob mob) {
+		if (!this.pwt$navigationTracker.isSynced()) {
+			return;
+		}
+		boolean tracked = mob.getVehicle() instanceof Mob && this.navigatingMobs.contains(mob);
+		this.pwt$navigationTracker.refreshRider(mob, tracked);
 	}
 
 	@Override
 	public void pwt$rebuildSpatialNavigationIndex() {
-		this.pwt$spatialNavigationIndex.clear();
-		this.pwt$riders.clear();
-		this.pwt$spatialNavigationIndex.setSynced(true);
-		for (Mob mob : this.navigatingMobs) {
-			pwt$refreshRider(mob);
-			PathNavigation nav = ((SpatialNavigationMob) mob).pwt$getOwnNavigation();
-			if (nav != null) {
-				SpatialNavigationEntry entry = (SpatialNavigationEntry) nav;
-				entry.pwt$setRegisteredInWorld(true);
-				this.pwt$spatialNavigationIndex.update(entry);
-			}
-		}
+		this.pwt$navigationTracker.rebuild(this.navigatingMobs);
 	}
 
 	@Override
 	public void pwt$clearSpatialNavigationIndex() {
-		this.pwt$spatialNavigationIndex.clear();
-		this.pwt$riders.clear();
+		this.pwt$navigationTracker.clear();
+	}
+
+	@Inject(
+		method = "sendBlockUpdated(Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/level/block/state/BlockState;Lnet/minecraft/world/level/block/state/BlockState;I)V",
+		at = @At(
+			value = "INVOKE",
+			target = "Lnet/minecraft/world/level/pathfinder/PathTypeCache;invalidate(Lnet/minecraft/core/BlockPos;)V",
+			shift = At.Shift.AFTER
+		),
+		cancellable = true
+	)
+	private void pwt$shortCircuitEmptyNavigations(
+		BlockPos pos,
+		BlockState oldState,
+		BlockState newState,
+		int flags,
+		CallbackInfo ci
+	) {
+		if (!PwtCarpetSettings.optimizeNavigationBlockUpdates || PwtCarpetSettings.verifySpatialNavigationIndex) {
+			return;
+		}
+		if (!this.pwt$navigationTracker.isSynced()) {
+			this.pwt$rebuildSpatialNavigationIndex();
+		}
+		if (this.pwt$navigationTracker.isEmpty() && !this.isUpdatingNavigations) {
+			ci.cancel();
+		}
 	}
 
 	@WrapOperation(
@@ -102,7 +125,7 @@ public abstract class ServerLevelNavigationMixin implements SpatialNavigationSer
 		if (PwtCarpetSettings.optimizeNavigationBlockUpdates) {
 			return Collections.emptyIterator();
 		}
-		if (this.pwt$spatialNavigationIndex.isSynced()) {
+		if (this.pwt$navigationTracker.isSynced()) {
 			this.pwt$clearSpatialNavigationIndex();
 		}
 		return original.call(set);
@@ -115,7 +138,8 @@ public abstract class ServerLevelNavigationMixin implements SpatialNavigationSer
 			target = "Lnet/minecraft/server/level/ServerLevel;isUpdatingNavigations:Z",
 			opcode = Opcodes.PUTFIELD,
 			ordinal = 0
-		)
+		),
+		cancellable = true
 	)
 	private void pwt$collectAffectedNavigations(
 		BlockPos pos,
@@ -128,20 +152,19 @@ public abstract class ServerLevelNavigationMixin implements SpatialNavigationSer
 		if (!PwtCarpetSettings.optimizeNavigationBlockUpdates) {
 			return;
 		}
-		if (!this.pwt$spatialNavigationIndex.isSynced()) {
+		if (!this.pwt$navigationTracker.isSynced()) {
 			this.pwt$rebuildSpatialNavigationIndex();
 		}
 		@SuppressWarnings("unchecked")
 		List<SpatialNavigationEntry> entryList = (List<SpatialNavigationEntry>) (List<?>) list;
-		this.pwt$spatialNavigationIndex.collectAffected(pos, entryList);
-		if (!this.pwt$riders.isEmpty()) {
-			NavigationQuery.appendDelegated(list, this.pwt$riders,
-				mob -> ((SpatialNavigationMob) mob).pwt$getOwnNavigation(),
-				Mob::getNavigation, nav -> nav.shouldRecomputePath(pos));
-		}
+		this.pwt$navigationTracker.collectAffected(pos, entryList);
 
 		if (PwtCarpetSettings.verifySpatialNavigationIndex) {
 			pwt$verifyAgainstVanilla(pos, list);
+		}
+
+		if (list.isEmpty() && !this.isUpdatingNavigations) {
+			ci.cancel();
 		}
 	}
 

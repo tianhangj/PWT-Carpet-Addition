@@ -36,6 +36,7 @@ class SpatialNavigationIndexTest {
 
 		private boolean hasPath;
 		private boolean hasDelayedRecomputation;
+		private boolean ridingMob;
 		private double mobX;
 		private double mobY;
 		private double mobZ;
@@ -155,8 +156,16 @@ class SpatialNavigationIndexTest {
 		}
 
 		@Override
+		public boolean pwt$isRidingMob() {
+			return this.ridingMob;
+		}
+
+		@Override
 		public boolean pwt$hasActivePath() {
-			return this.hasPath && this.nodeCount > 0 && this.nextNodeIndex < this.nodeCount;
+			return !this.hasDelayedRecomputation
+				&& this.hasPath
+				&& this.nodeCount > 0
+				&& this.nextNodeIndex < this.nodeCount;
 		}
 
 		@Override
@@ -471,5 +480,35 @@ class SpatialNavigationIndexTest {
 		}
 		assertEquals(0, index.getGlobalCount());
 		assertEquals(0, index.getBucketCount());
+		assertTrue(index.isEmpty());
+	}
+
+	@Test
+	void ridingMobAndDelayedRecomputationEntriesAreExcludedFromSpatialIndex() {
+		SpatialNavigationIndex<FakeNavigation> index = new SpatialNavigationIndex<>();
+		FakeNavigation nav = new FakeNavigation()
+			.setMobPos(5.0, 64.0, 5.0)
+			.setPath(15, 64, 5, 15, 0);
+
+		index.update(nav);
+		assertTrue(nav.pwt$isIndexed());
+		assertFalse(index.isEmpty());
+
+		// Riding another mob evicts from spatial index
+		nav.ridingMob = true;
+		index.update(nav);
+		assertFalse(nav.pwt$isIndexed());
+		assertTrue(index.isEmpty());
+
+		// Dismounting restores into spatial index
+		nav.ridingMob = false;
+		index.update(nav);
+		assertTrue(nav.pwt$isIndexed());
+
+		// Delayed recomputation evicts from spatial index
+		nav.hasDelayedRecomputation = true;
+		index.update(nav);
+		assertFalse(nav.pwt$isIndexed());
+		assertTrue(index.isEmpty());
 	}
 }

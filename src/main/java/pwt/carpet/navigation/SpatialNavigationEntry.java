@@ -40,6 +40,15 @@ public interface SpatialNavigationEntry {
 
 	void pwt$setRegisteredInWorld(boolean registered);
 
+	/**
+	 * Returns {@code true} if the owner mob is currently riding another {@code Mob},
+	 * meaning its navigation is tracked via {@link NavigationTracker}'s mob-vehicle rider set
+	 * rather than {@link SpatialNavigationIndex}.
+	 */
+	default boolean pwt$isRidingMob() {
+		return false;
+	}
+
 	boolean pwt$hasActivePath();
 
 	double pwt$getMobX();

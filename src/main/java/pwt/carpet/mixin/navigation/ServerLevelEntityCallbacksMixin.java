@@ -12,7 +12,6 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import pwt.carpet.PwtCarpetSettings;
 import pwt.carpet.navigation.SpatialNavigationEntry;
-import pwt.carpet.navigation.SpatialNavigationIndex;
 import pwt.carpet.navigation.SpatialNavigationMob;
 import pwt.carpet.navigation.SpatialNavigationServerLevel;
 
@@ -28,18 +27,11 @@ public abstract class ServerLevelEntityCallbacksMixin {
 	)
 	private void pwt$onTrackingStart(Entity entity, CallbackInfo ci) {
 		if (entity instanceof SpatialNavigationMob navMob) {
-			((SpatialNavigationServerLevel) this.this$0).pwt$refreshRider((Mob) entity);
 			PathNavigation nav = navMob.pwt$getOwnNavigation();
-			if (nav != null) {
-				SpatialNavigationEntry entry = (SpatialNavigationEntry) nav;
-				entry.pwt$setRegisteredInWorld(true);
-				if (PwtCarpetSettings.optimizeNavigationBlockUpdates) {
-					SpatialNavigationIndex<SpatialNavigationEntry> index =
-						((SpatialNavigationServerLevel) this.this$0).pwt$getSpatialNavigationIndex();
-					if (index.isSynced()) {
-						index.update(entry);
-					}
-				}
+			if (PwtCarpetSettings.optimizeNavigationBlockUpdates) {
+				((SpatialNavigationServerLevel) this.this$0).pwt$onMobTrackingStart((Mob) entity, nav);
+			} else if (nav != null) {
+				((SpatialNavigationEntry) nav).pwt$setRegisteredInWorld(true);
 			}
 		}
 	}
@@ -50,13 +42,8 @@ public abstract class ServerLevelEntityCallbacksMixin {
 	)
 	private void pwt$onTrackingEnd(Entity entity, CallbackInfo ci) {
 		if (entity instanceof SpatialNavigationMob navMob) {
-			((SpatialNavigationServerLevel) this.this$0).pwt$refreshRider((Mob) entity);
 			PathNavigation nav = navMob.pwt$getOwnNavigation();
-			if (nav != null) {
-				SpatialNavigationEntry entry = (SpatialNavigationEntry) nav;
-				entry.pwt$setRegisteredInWorld(false);
-				((SpatialNavigationServerLevel) this.this$0).pwt$getSpatialNavigationIndex().remove(entry);
-			}
+			((SpatialNavigationServerLevel) this.this$0).pwt$onMobTrackingEnd((Mob) entity, nav);
 		}
 	}
 }
