@@ -18,7 +18,7 @@ import pwt.carpet.util.FakePlayerTrackingHelper;
 public abstract class ChunkMapFakePlayerTrackingMixin implements FakePlayerTrackingChunkMap {
 	@Shadow
 	@Final
-	private Int2ObjectMap<ChunkMap.TrackedEntity> entityMap;
+	private Int2ObjectMap<Object> entityMap;
 
 	@WrapOperation(
 		method = "move(Lnet/minecraft/server/level/ServerPlayer;)V",
@@ -27,9 +27,9 @@ public abstract class ChunkMapFakePlayerTrackingMixin implements FakePlayerTrack
 			target = "Lit/unimi/dsi/fastutil/ints/Int2ObjectMap;values()Lit/unimi/dsi/fastutil/objects/ObjectCollection;"
 		)
 	)
-	private ObjectCollection<ChunkMap.TrackedEntity> pwt$skipFakePlayerEntityScan(
-		Int2ObjectMap<ChunkMap.TrackedEntity> map,
-		Operation<ObjectCollection<ChunkMap.TrackedEntity>> original,
+	private ObjectCollection<Object> pwt$skipFakePlayerEntityScan(
+		Int2ObjectMap<Object> map,
+		Operation<ObjectCollection<Object>> original,
 		ServerPlayer player
 	) {
 		if (PwtCarpetSettings.skipFakePlayerEntityTracking && FakePlayerTrackingHelper.isSkippableFakePlayer(player)) {
@@ -40,11 +40,13 @@ public abstract class ChunkMapFakePlayerTrackingMixin implements FakePlayerTrack
 
 	@Override
 	public void pwt$syncFakePlayerTracking(ServerPlayer player, boolean skip) {
-		for (ChunkMap.TrackedEntity trackedEntity : this.entityMap.values()) {
-			if (skip) {
-				trackedEntity.removePlayer(player);
-			} else {
-				trackedEntity.updatePlayer(player);
+		for (Object trackedEntity : this.entityMap.values()) {
+			if (trackedEntity instanceof TrackedEntityOps ops) {
+				if (skip) {
+					ops.pwt$removePlayer(player);
+				} else {
+					ops.pwt$updatePlayer(player);
+				}
 			}
 		}
 	}
