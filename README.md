@@ -24,6 +24,15 @@
 * **说明**：阻止假人（`EntityPlayerMPFake`）触发 `InventoryChangeTrigger.trigger()`，跳过假人的物品栏进度与配方书解锁检测。在假人高频交互容器、连点右键或高速拾取物品的场景下，可显著降低服务端主线程（MSPT）开销。
 * **注意**：开启后，依赖假人背包变动触发的自定义进度或数据包奖励将不再生效。
 
+### `skipFakePlayerEntityTracking`
+
+* **中文名**：跳过假人实体追踪
+* **类型**：`boolean`
+* **默认值**：`false`
+* **分类**：`OPTIMIZATION`、`PWT`
+* **说明**：当玩家为底层连接是 `FakeClientConnection`（且 `connection` 为 `NetHandlerPlayServerFake`）的 Carpet 假人时，跳过其作为观察者加入 `ChunkMap.TrackedEntity.seenBy`，并在 `ChunkMap.move()` 中仅更新假人自身的 `TrackedEntity`（免除全维度 `entityMap` 线性扫描），同时完整保留区块加载、随机刻、刷怪球范围及真玩家对假人的可见性。
+* **兼容性与热切换**：真玩家通过 Carpet TIS Addition `/possession` 附身假人时连接被替换为真玩家 `ServerGamePacketListenerImpl`，不会被误跳过；运行时热切换会自动清理或补建当前在线假人在各维度 `TrackedEntity` 中的追踪状态。与 `carpet-rof-addition` 的假人观察者跳过逻辑不冲突。
+
 ### `optimizeBlockEntityTickerRemoval`
 
 * **中文名**：优化方块实体 Ticker 批量移除

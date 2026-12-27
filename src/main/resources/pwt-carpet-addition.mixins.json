@@ -7,10 +7,13 @@
 	"mixins": [
 		"BlockEntityRemovedCacheMixin",
 		"BoundTickingBlockEntityCacheMixin",
+		"ChunkMapFakePlayerTrackingMixin",
+		"ChunkMapTrackedEntityMixin",
 		"InventoryChangeTriggerMixin",
 		"LevelBlockEntityTickersMixin",
 		"LevelChunkAccessor",
 		"RebindableTickingBlockEntityWrapperMixin",
+		"ServerCommonPacketListenerImplAccessor",
 		"SettingsManagerMixin",
 		"navigation.EntityNavigationMixin",
 		"navigation.HappyGhastNavigationMixin",

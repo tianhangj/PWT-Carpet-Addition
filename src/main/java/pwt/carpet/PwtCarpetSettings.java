@@ -9,15 +9,24 @@ import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
 import org.jetbrains.annotations.Nullable;
 import pwt.carpet.mixin.PwtMixinPlugin;
 import pwt.carpet.navigation.SpatialNavigationServerLevel;
+import pwt.carpet.util.FakePlayerTrackingChunkMap;
+import pwt.carpet.util.FakePlayerTrackingHelper;
 
 public class PwtCarpetSettings {
 	public static final String PWT = "pwt";
 
 	@Rule(categories = {RuleCategory.OPTIMIZATION, PWT})
 	public static boolean disableFakePlayerInventoryChangeTrigger = false;
+
+	@Rule(
+		categories = {RuleCategory.OPTIMIZATION, PWT},
+		validators = SkipFakePlayerEntityTrackingValidator.class
+	)
+	public static boolean skipFakePlayerEntityTracking = false;
 
 	@Rule(categories = {RuleCategory.OPTIMIZATION, PWT})
 	public static boolean optimizeBlockEntityTickerRemoval = false;
@@ -116,6 +125,39 @@ public class PwtCarpetSettings {
 					),
 					false
 				);
+			}
+			return newValue;
+		}
+	}
+
+	public static class SkipFakePlayerEntityTrackingValidator extends Validator<Boolean> {
+		@Override
+		public Boolean validate(
+			@Nullable CommandSourceStack source,
+			CarpetRule<Boolean> changingRule,
+			Boolean newValue,
+			String userInput
+		) {
+			boolean skip = Boolean.TRUE.equals(newValue);
+			boolean previous = PwtCarpetSettings.skipFakePlayerEntityTracking;
+			MinecraftServer server = source != null ? source.getServer() : CarpetServer.minecraft_server;
+			if (server != null && skip != previous) {
+				// Update flag before syncing so re-enabling tracking isn't cancelled by our own updatePlayer guard.
+				PwtCarpetSettings.skipFakePlayerEntityTracking = skip;
+				try {
+					for (ServerLevel level : server.getAllLevels()) {
+						if (level.getChunkSource().chunkMap instanceof FakePlayerTrackingChunkMap trackingChunkMap) {
+							for (ServerPlayer player : level.players()) {
+								if (FakePlayerTrackingHelper.isSkippableFakePlayer(player)) {
+									trackingChunkMap.pwt$syncFakePlayerTracking(player, skip);
+								}
+							}
+						}
+					}
+				} catch (RuntimeException e) {
+					PwtCarpetSettings.skipFakePlayerEntityTracking = previous;
+					throw e;
+				}
 			}
 			return newValue;
 		}

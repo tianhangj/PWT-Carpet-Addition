@@ -5,6 +5,10 @@
 	"carpet.rule.disableFakePlayerInventoryChangeTrigger.desc": "阻止假人（EntityPlayerMPFake）触发 InventoryChangeTrigger.trigger()，跳过假人的物品栏进度与配方书解锁检测。",
 	"carpet.rule.disableFakePlayerInventoryChangeTrigger.extra.0": "在假人高频交互容器、连点右键或高速拾取物品的场景下，可显著降低服务端主线程（MSPT）开销。注意：开启后，依赖假人背包变动触发的自定义进度/数据包奖励将不再生效。",
 
+	"carpet.rule.skipFakePlayerEntityTracking.name": "跳过假人实体追踪",
+	"carpet.rule.skipFakePlayerEntityTracking.desc": "为底层连接为 FakeClientConnection 的 Carpet 假人跳过 TrackedEntity seenBy 实体追踪，同时完整保留区块加载、刷怪/退载范围与真玩家对假人的可见性。",
+	"carpet.rule.skipFakePlayerEntityTracking.extra.0": "消除假人移动或传送（如高频换乘矿车）时 ChunkMap.move() 的全维度实体表扫描，并减少无效发包与 GC 分配。真玩家通过 Carpet TIS Addition /possession 附身假人时自动保持正常追踪，支持运行时热切换。",
+
 	"carpet.rule.optimizeBlockEntityTickerRemoval.name": "优化方块实体 Ticker 批量移除",
 	"carpet.rule.optimizeBlockEntityTickerRemoval.desc": "在安全 tick 边界将服务端 Level.blockEntityTickers 切换为 CompactingTickerList，在 Level.tickBlockEntities() 中以 O(N) 单趟双指针原地压缩替代 ArrayList 逐个删除的 O(N^2) 数组拷贝开销。",
 	"carpet.rule.optimizeBlockEntityTickerRemoval.extra.0": "关闭时保持原版 ArrayList 不变；开启时严格保持原版遍历顺序与 fail-fast 迭代语义且不修改 tickBlockEntities() 循环体字节码，兼容 Lithium 与 Carpet TIS Addition。若同时安装 carpet-rof-addition，建议关闭 ROF 的 optimizedBlockEntityRemoval 规则。",
