@@ -1,6 +1,6 @@
 # PWT-Carpet-Addition
 
-一个面向生电与高性能服务端的 Minecraft Fabric Carpet 附属模组，专注于假人高频交互与高密度寻路生物场景下的服务端主线程（MSPT）优化。
+一个面向生电与高性能服务端的 Minecraft Fabric Carpet 附属模组，专注于假人高频交互、海量方块实体遍历/移除与高密度寻路生物场景下的服务端主线程（MSPT）优化。
 
 ## 环境与版本要求
 
@@ -23,6 +23,18 @@
 * **分类**：`OPTIMIZATION`、`PWT`
 * **说明**：阻止假人（`EntityPlayerMPFake`）触发 `InventoryChangeTrigger.trigger()`，跳过假人的物品栏进度与配方书解锁检测。在假人高频交互容器、连点右键或高速拾取物品的场景下，可显著降低服务端主线程（MSPT）开销。
 * **注意**：开启后，依赖假人背包变动触发的自定义进度或数据包奖励将不再生效。
+
+### `optimizeBlockEntityTickerRemoval`
+
+* **中文名**：优化方块实体 Ticker 移除与状态缓存
+* **类型**：`boolean`
+* **默认值**：`false`
+* **分类**：`OPTIMIZATION`、`PWT`
+* **说明**：同时启用以下两项协同优化：
+  1. **`CompactingTickerList` 原地压缩**：将服务端 `Level.blockEntityTickers` 替换为 `CompactingTickerList`，在 `Level.tickBlockEntities()` 中以单趟双指针原地压缩替代 `ArrayList.fastRemove()` 的 $O(N^2)$ 数组拷贝开销。
+  2. **`RebindableTickingBlockEntityWrapper` 本地 `removed` 状态缓存**：在 wrapper 对象本地维护 1 字节三态缓存（未移除 / 已移除 / 动态回退），并通过 `BlockEntity` 轻量反链在 `<init>`、`rebind()`、`setRemoved()`、`clearRemoved()` 同步状态，将热路径 `isRemoved()` 的三跳指针解引用（`wrapper -> BoundTickingBlockEntity -> BlockEntity -> remove`）降为单字节本地字段读取，避免把已被 Lithium 休眠的方块实体强行拉入 CPU 缓存。
+* **原版等价与兼容性**：严格保持原有方块实体遍历顺序（绝不使用 swap-remove）、移除时机与异常处理语义；对多 wrapper 绑定同一 `BlockEntity`、覆写 `isRemoved()` 的子类或第三方自定义 `TickingBlockEntity` 自动降级回退原版调用；不修改 `tickBlockEntities()` 循环体字节码，与 Lithium（`sleeping_block_entities`、`chunk_tickable`）及 Carpet TIS Addition 完全兼容；支持运行时热切换且无需全维度重建缓存。
+* **ROF 共存建议**：若服务端同时安装了 `carpet-rof-addition`，建议关闭 ROF 的 `optimizedBlockEntityRemoval` 规则（`/carpet optimizedBlockEntityRemoval false`）；否则 ROF 会通过 `@WrapOperation` 接管 `tickBlockEntities()` 循环，导致 `CompactingTickerList` 无法生效，且可能绕过 Lithium 的方块实体休眠记录与 Carpet TIS 的循环内注入点。
 
 ### `optimizeNavigationBlockUpdates`
 
@@ -77,7 +89,9 @@ mixin.entity.inactive_navigations=false
 游戏内切换示例：
 
 ```text
+/carpet optimizeBlockEntityTickerRemoval true
 /carpet optimizeNavigationBlockUpdates true
+/carpet setDefault optimizeBlockEntityTickerRemoval true
 /carpet setDefault optimizeNavigationBlockUpdates true
 ```
 

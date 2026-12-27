@@ -5,7 +5,12 @@
 	"plugin": "pwt.carpet.mixin.PwtMixinPlugin",
 	"compatibilityLevel": "JAVA_25",
 	"mixins": [
+		"BlockEntityRemovedCacheMixin",
+		"BoundTickingBlockEntityCacheMixin",
 		"InventoryChangeTriggerMixin",
+		"LevelBlockEntityTickersMixin",
+		"LevelChunkAccessor",
+		"RebindableTickingBlockEntityWrapperMixin",
 		"SettingsManagerMixin",
 		"navigation.EntityNavigationMixin",
 		"navigation.HappyGhastNavigationMixin",
