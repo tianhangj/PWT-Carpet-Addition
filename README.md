@@ -26,15 +26,22 @@
 
 ### `optimizeBlockEntityTickerRemoval`
 
-* **中文名**：优化方块实体 Ticker 移除与状态缓存
+* **中文名**：优化方块实体 Ticker 批量移除
 * **类型**：`boolean`
 * **默认值**：`false`
 * **分类**：`OPTIMIZATION`、`PWT`
-* **说明**：同时启用以下两项协同优化：
-  1. **`CompactingTickerList` 原地压缩**：将服务端 `Level.blockEntityTickers` 替换为 `CompactingTickerList`，在 `Level.tickBlockEntities()` 中以单趟双指针原地压缩替代 `ArrayList.fastRemove()` 的 $O(N^2)$ 数组拷贝开销。
-  2. **`RebindableTickingBlockEntityWrapper` 本地 `removed` 状态缓存**：在 wrapper 对象本地维护 1 字节三态缓存（未移除 / 已移除 / 动态回退），并通过 `BlockEntity` 轻量反链在 `<init>`、`rebind()`、`setRemoved()`、`clearRemoved()` 同步状态，将热路径 `isRemoved()` 的三跳指针解引用（`wrapper -> BoundTickingBlockEntity -> BlockEntity -> remove`）降为单字节本地字段读取，避免把已被 Lithium 休眠的方块实体强行拉入 CPU 缓存。
-* **原版等价与兼容性**：严格保持原有方块实体遍历顺序（绝不使用 swap-remove）、移除时机与异常处理语义；对多 wrapper 绑定同一 `BlockEntity`、覆写 `isRemoved()` 的子类或第三方自定义 `TickingBlockEntity` 自动降级回退原版调用；不修改 `tickBlockEntities()` 循环体字节码，与 Lithium（`sleeping_block_entities`、`chunk_tickable`）及 Carpet TIS Addition 完全兼容；支持运行时热切换且无需全维度重建缓存。
+* **说明**：在服务端 `Level.tickBlockEntities()` 的安全边界将 `Level.blockEntityTickers` 切换为 `CompactingTickerList`，以单趟双指针原地压缩替代 `ArrayList` 逐个移除导致的 $O(N^2)$ 数组拷贝开销（适合批量卸载区块或大规模删除方块实体的场景；零删除或极低删除率场景无显著收益）。
+* **原版等价与兼容性**：关闭时保持服务端原版 `ArrayList` 不变；运行时热切换在下一 tick 边界安全切换/还原容器；严格保持原版遍历顺序（绝不使用 swap-remove）、fail-fast `ConcurrentModificationException` 语义、`TickingBlockEntity[]` 底层数组类型安全与异常收尾语义；不修改 `tickBlockEntities()` 循环体字节码，与 Lithium（`sleeping_block_entities`、`chunk_tickable`）及 Carpet TIS Addition 兼容。
 * **ROF 共存建议**：若服务端同时安装了 `carpet-rof-addition`，建议关闭 ROF 的 `optimizedBlockEntityRemoval` 规则（`/carpet optimizedBlockEntityRemoval false`）；否则 ROF 会通过 `@WrapOperation` 接管 `tickBlockEntities()` 循环，导致 `CompactingTickerList` 无法生效，且可能绕过 Lithium 的方块实体休眠记录与 Carpet TIS 的循环内注入点。
+
+### `cacheBlockEntityRemovedState`
+
+* **中文名**：缓存方块实体移除状态
+* **类型**：`boolean`
+* **默认值**：`false`
+* **分类**：`OPTIMIZATION`、`PWT`
+* **说明**：在 `LevelChunk$RebindableTickingBlockEntityWrapper` 对象本地维护 1 字节三态缓存（未移除 / 已移除 / 动态回退），并通过 `BlockEntity` 轻量反链在 `<init>`、`rebind()`、`setRemoved()`、`clearRemoved()` 同步状态，将热路径 `isRemoved()` 的三跳指针解引用（`wrapper -> BoundTickingBlockEntity -> BlockEntity -> remove`）降为单字节本地字段读取。与 `optimizeBlockEntityTickerRemoval` 独立开关，便于分开评估收益与排查问题。
+* **原版等价与安全边界**：仅对可信的原版 `net.minecraft.*` 方块实体子类且未覆写 `isRemoved()`、`setRemoved()`、`clearRemoved()` 的类型启用缓存；对第三方/自定义子类、覆写上述任一方法的子类（含 `BeaconBlockEntity`、`JukeboxBlockEntity`）、多 wrapper 并发绑定同一 `BlockEntity` 以及第三方自定义 `TickingBlockEntity`（含 Lithium 的 `SLEEPING_BLOCK_ENTITY_TICKER`，其自身 `isRemoved()` 已直接返回 `false`）自动回退为动态调用。支持运行时热切换且无需全维度重建缓存。
 
 ### `optimizeNavigationBlockUpdates`
 
@@ -42,9 +49,9 @@
 * **类型**：`boolean`
 * **默认值**：`false`
 * **分类**：`OPTIMIZATION`、`PWT`
-* **说明**：使用 64×64 格（4×4 区块）空间分桶索引（含超长路径全局溢出集与实体位移漂移边界检测）维护活跃的 `PathNavigation`，减少碰撞箱变化引发的全维度遍历。查询检查当前分桶、超长路径和骑乘生物。多目标或骑乘命中无需回退全维度扫描。不同导航的重算顺序可能变化，共享导航仍按原版次数调用。
-* **原版等价性**：沿用原版 `PathNavigation.shouldRecomputePath(BlockPos)` 判定语义；支持运行时开关（开启时自动全量重建索引）。
-* **Lithium 共存配置**：该优化与 Lithium 的 `mixin.entity.inactive_navigations` 职责重叠。`PwtMixinPlugin` 会自动检测冲突：如果 Lithium 启用了该模块，本模组会自动跳过空间寻路相关 Mixin 以避免启动崩溃并输出警告日志。如需启用本优化，请在 `config/lithium.properties` 中添加：
+* **说明**：使用 64×64 格（4×4 区块）空间分桶索引（含超长路径全局溢出集与实体位移漂移边界检测）维护活跃的 `PathNavigation`，减少碰撞箱变化引发的全维度遍历。查询检查当前分桶、超长路径和骑乘生物，无需扫描空闲生物。
+* **原版等价性**：沿用原版 `PathNavigation.shouldRecomputePath(BlockPos)` 判定语义；单目标或单一共享导航命中走零分配快速路径，多目标命中时通过 `ObjectOpenHashSet` 的 $O(1)$ 槽位探测按原版 `navigatingMobs` 遍历顺序重排（非 `ObjectOpenHashSet` 时回退按原集合顺序重排），严格保持与原版一致的 `recomputePath()` 调用顺序与重复次数；支持运行时开关（开启时自动全量重建索引）。
+* **Lithium 共存配置**：该优化与 Lithium 的 `mixin.entity.inactive_navigations` 职责重叠。`PwtMixinPlugin` 会在 Mixin 准备阶段直接读取 Lithium 运行时实际生效的配置状态（含模组覆盖、依赖与父项短路），若 Lithium 启用了该模块或状态无法确认（fail-closed），本模组会自动跳过空间寻路相关 Mixin 并拒绝启用该规则以杜绝双重注入。如需启用本优化，请在 `config/lithium.properties` 中单独一行精确写入（行末不要留空格）：
 
 ```properties
 mixin.entity.inactive_navigations=false
@@ -58,7 +65,7 @@ mixin.entity.inactive_navigations=false
 * **类型**：`boolean`
 * **默认值**：`false`
 * **分类**：`PWT`
-* **说明**：`optimizeNavigationBlockUpdates` 的调试校验开关。开启后，在每次 `sendBlockUpdated()` 中同步比对空间索引与原版全量遍历结果；按对象身份比较命中次数，忽略顺序。若有差异，本次使用原版结果，并记录首个差异位置及相关实体信息（每个维度每 20 游戏刻最多 10 条）。仅用于调试与等价性验证，生产环境请保持关闭。
+* **说明**：`optimizeNavigationBlockUpdates` 的调试校验开关。开启后，在每次 `sendBlockUpdated()` 中同步比对空间索引与原版全量遍历结果，按位置以对象身份（`==`）严格校验遍历顺序与重复次数。若有差异，本次使用原版结果，并记录首个错位索引及相关实体信息（每个维度每 20 游戏刻最多 10 条）。仅用于调试与等价性验证，生产环境请保持关闭。
 
 ### `allowCheckCarpetRules`
 
@@ -74,22 +81,14 @@ mixin.entity.inactive_navigations=false
 * **类型**：`boolean`
 * **默认值**：`false`
 * **分类**：`OPTIMIZATION`、`PWT`
-* **说明**：对 `Carpet-TIS-Addition` 在 `LevelChunk$BoundTickingBlockEntity#tick()` 中的方块实体微时序子阶段追踪进行懒构造优化。开启后，仅在 `MicroTimingLogger.getTickPhase()` 真正被读取时才物化 `TileEntitySubStage` 与新的 `TickPhase`，并绕过 `Optional.of(...)` 包装，在完全保持 TIS `microTiming` 行为与文案等价的前提下消除每 tick 每个方块实体的热路径对象分配与 GC 压力。
-* **可选依赖**：仅在服务端安装了 `carpet-tis-addition` 时加载对应 Mixin 与 `MixinCanceller`；未安装时自动跳过，不会影响启动或运行。
-
-### `lazyTisTileEntitySubStage`
-
-* **中文名**：懒构造 TIS 方块实体微时序子阶段
-* **类型**：`boolean`
-* **默认值**：`false`
-* **分类**：`OPTIMIZATION`、`PWT`
-* **说明**：针对可选联动模组 Carpet TIS Addition（`carpet-tis-addition`），通过 MixinSquared 取消其 `DirectBlockEntityTickInvokerMixin` 并以懒构造状态机接管方块实体微时序子阶段追踪。开启后，仅在 `MicroTimingLogger.getTickPhase()` 被实际查询时才构造 `TileEntitySubStage` 与新的 `TickPhase`，消除每游戏刻每个方块实体的 `TileEntitySubStage` / `Optional` / `TickPhase` 热点分配与 GC 压力；关闭时走与 TIS 原版完全等价的即时构造路径。
-* **原版 / TIS 等价性**：100% 保留 TIS 微时序全部功能、计数顺序与文案输出；未安装 `carpet-tis-addition` 时自动跳过相关 Mixin 与 Canceller。
+* **说明**：针对可选联动模组 Carpet TIS Addition（`carpet-tis-addition`），通过 MixinSquared 取消其 `DirectBlockEntityTickInvokerMixin` 并以懒构造状态机接管方块实体微时序子阶段追踪。开启后，在 `BoundTickingBlockEntity#tick()` 入口零分配记录 `world`、不可变 `BlockPos`、入口时刻的 `Block` 类型与序号快照，仅在 `MicroTimingLogger.getTickPhase()` 被实际读取时才物化 `TileEntitySubStage` 与新的 `TickPhase` 并还原入口快照，消除每游戏刻每个方块实体的热点对象分配与 GC 压力；关闭时走与 TIS 原版完全等价的即时构造路径。
+* **原版 / TIS 等价性与可选依赖**：即使同一方块实体在 tick 过程中切换了方块状态，物化结果仍严格保持 tick 入口时刻的快照（与 TIS 即时构造一致）；未安装 `carpet-tis-addition` 时自动跳过全部 TIS 相关 Mixin 与 `MixinCanceller`，不影响启动或运行。
 
 游戏内切换示例：
 
 ```text
 /carpet optimizeBlockEntityTickerRemoval true
+/carpet cacheBlockEntityRemovedState true
 /carpet optimizeNavigationBlockUpdates true
 /carpet setDefault optimizeBlockEntityTickerRemoval true
 /carpet setDefault optimizeNavigationBlockUpdates true

@@ -22,6 +22,9 @@ public class PwtCarpetSettings {
 	@Rule(categories = {RuleCategory.OPTIMIZATION, PWT})
 	public static boolean optimizeBlockEntityTickerRemoval = false;
 
+	@Rule(categories = {RuleCategory.OPTIMIZATION, PWT})
+	public static boolean cacheBlockEntityRemovedState = false;
+
 	@Rule(
 		categories = {RuleCategory.OPTIMIZATION, PWT},
 		validators = SpatialNavigationValidator.class
@@ -52,9 +55,13 @@ public class PwtCarpetSettings {
 			String userInput
 		) {
 			if (Boolean.TRUE.equals(newValue) && PwtMixinPlugin.isLithiumNavigationConflictDetected()) {
-				String warning = "[PWT-Carpet-Addition] optimizeNavigationBlockUpdates is inactive because Lithium's "
-					+ "'mixin.entity.inactive_navigations' is enabled. Add 'mixin.entity.inactive_navigations=false' "
-					+ "to config/lithium.properties and restart the server.";
+				String warning = PwtMixinPlugin.isLithiumNavigationStateUnknown()
+					? "[PWT-Carpet-Addition] optimizeNavigationBlockUpdates is inactive because Lithium is installed "
+						+ "and the effective state of 'mixin.entity.inactive_navigations' could not be confirmed "
+						+ "(PWT spatial navigation mixins were skipped to prevent double injection)."
+					: "[PWT-Carpet-Addition] optimizeNavigationBlockUpdates is inactive because Lithium's "
+						+ "'mixin.entity.inactive_navigations' is enabled. Add 'mixin.entity.inactive_navigations=false' "
+						+ "(without trailing spaces) to config/lithium.properties and restart the server.";
 				PwtCarpetAddition.LOGGER.warn(warning);
 				if (source != null) {
 					source.sendFailure(Component.literal(warning));
@@ -87,9 +94,14 @@ public class PwtCarpetSettings {
 			String userInput
 		) {
 			if (Boolean.TRUE.equals(newValue) && PwtMixinPlugin.isLithiumNavigationConflictDetected()) {
-				String warning = "[PWT-Carpet-Addition] verifySpatialNavigationIndex is inactive because Lithium's "
-					+ "'mixin.entity.inactive_navigations' is enabled and PWT spatial navigation mixins were skipped. "
-					+ "Add 'mixin.entity.inactive_navigations=false' to config/lithium.properties and restart the server.";
+				String warning = PwtMixinPlugin.isLithiumNavigationStateUnknown()
+					? "[PWT-Carpet-Addition] verifySpatialNavigationIndex is inactive because Lithium is installed "
+						+ "and the effective state of 'mixin.entity.inactive_navigations' could not be confirmed "
+						+ "(PWT spatial navigation mixins were skipped)."
+					: "[PWT-Carpet-Addition] verifySpatialNavigationIndex is inactive because Lithium's "
+						+ "'mixin.entity.inactive_navigations' is enabled and PWT spatial navigation mixins were skipped. "
+						+ "Add 'mixin.entity.inactive_navigations=false' (without trailing spaces) to "
+						+ "config/lithium.properties and restart the server.";
 				PwtCarpetAddition.LOGGER.warn(warning);
 				if (source != null) {
 					source.sendFailure(Component.literal(warning));

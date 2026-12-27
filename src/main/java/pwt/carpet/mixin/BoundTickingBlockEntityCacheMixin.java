@@ -13,7 +13,9 @@ import pwt.carpet.util.BlockEntityRemovedSupport;
 /**
  * Exposes the underlying {@link BlockEntity} of {@code LevelChunk$BoundTickingBlockEntity} to
  * {@link RebindableTickingBlockEntityWrapperMixin} when caching is guaranteed vanilla-equivalent
- * (server-side level and unoverridden {@link BlockEntity#isRemoved()}).
+ * (server-side level, trusted vanilla {@link BlockEntity} subclass, and unoverridden
+ * {@link BlockEntity#isRemoved()}, {@link BlockEntity#setRemoved()}, and
+ * {@link BlockEntity#clearRemoved()}).
  */
 @Mixin(targets = "net.minecraft.world.level.chunk.LevelChunk$BoundTickingBlockEntity")
 public abstract class BoundTickingBlockEntityCacheMixin<T extends BlockEntity>
@@ -39,7 +41,7 @@ public abstract class BoundTickingBlockEntityCacheMixin<T extends BlockEntity>
 			return null;
 		}
 		T be = this.blockEntity;
-		if (be == null || !BlockEntityRemovedSupport.usesVanillaIsRemoved(be.getClass())) {
+		if (be == null || !BlockEntityRemovedSupport.isSafelyCacheable(be.getClass())) {
 			return null;
 		}
 		return (BlockEntityRemovedCache.TrackedTarget) be;

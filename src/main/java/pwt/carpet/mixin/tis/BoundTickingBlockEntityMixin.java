@@ -34,7 +34,13 @@ public abstract class BoundTickingBlockEntityMixin<T extends BlockEntity> {
 				if (world instanceof ServerLevel serverLevel) {
 					MicroTimingLogger logger = ((ServerWorldWithMicroTimingLogger) serverLevel).getMicroTimingLogger$TISCM();
 					if (logger != null) {
-						((LazyMicroTimingLogger) logger).pwt$setLazyTileEntitySubStage(blockEntity, counter);
+						((LazyMicroTimingLogger) logger).pwt$setLazyTileEntitySubStage(
+							blockEntity,
+							world,
+							blockEntity.getBlockPos().immutable(),
+							blockEntity.getBlockState().getBlock(),
+							counter
+						);
 					}
 				}
 			} else {

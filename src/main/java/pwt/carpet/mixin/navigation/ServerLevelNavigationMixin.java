@@ -157,7 +157,7 @@ public abstract class ServerLevelNavigationMixin implements SpatialNavigationSer
 		}
 		@SuppressWarnings("unchecked")
 		List<SpatialNavigationEntry> entryList = (List<SpatialNavigationEntry>) (List<?>) list;
-		this.pwt$navigationTracker.collectAffected(pos, entryList);
+		this.pwt$navigationTracker.collectAffected(pos, this.navigatingMobs, entryList);
 
 		if (PwtCarpetSettings.verifySpatialNavigationIndex) {
 			pwt$verifyAgainstVanilla(pos, list);
@@ -185,7 +185,9 @@ public abstract class ServerLevelNavigationMixin implements SpatialNavigationSer
 		}
 		if (this.pwt$verifyLogs.allow(((ServerLevel) (Object) this).getGameTime())) {
 			Mob mob = mismatch < owners.size() ? owners.get(mismatch) : null;
-			Path path = mob != null ? expected.get(mismatch).getPath() : null;
+			PathNavigation expectedNav = mismatch < expected.size() ? expected.get(mismatch) : null;
+			PathNavigation indexedNav = mismatch < indexedList.size() ? indexedList.get(mismatch) : null;
+			Path path = expectedNav != null ? expectedNav.getPath() : (indexedNav != null ? indexedNav.getPath() : null);
 			Node end = path != null ? path.getEndNode() : null;
 			PwtCarpetAddition.LOGGER.error(
 				"[PWT-Carpet-Addition] Navigation mismatch at blockPos={}, index={}, indexedCount={}, "

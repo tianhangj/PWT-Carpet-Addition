@@ -19,7 +19,8 @@
 		"navigation.ServerLevelEntityCallbacksMixin",
 		"navigation.ServerLevelNavigationMixin",
 		"tis.BoundTickingBlockEntityMixin",
-		"tis.MicroTimingLoggerMixin"
+		"tis.MicroTimingLoggerMixin",
+		"tis.TileEntitySubStageMixin"
 	],
 	"injectors": {
 		"defaultRequire": 1

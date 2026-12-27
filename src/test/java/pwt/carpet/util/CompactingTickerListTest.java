@@ -592,4 +592,164 @@ class CompactingTickerListTest {
 		assertEquals(List.of(t1), list);
 		assertTailNulled(list);
 	}
+
+	@Test
+	void elementsReturnsTypedTickingBlockEntityArrayAcrossLifecycle() {
+		// Empty list (default capacity and zero capacity)
+		CompactingTickerList emptyDefault = new CompactingTickerList(() -> false);
+		TickingBlockEntity[] emptyArr = emptyDefault.elements();
+		Object[] emptyObjArr = ((ObjectArrayList<?>) emptyDefault).elements();
+		assertSame(emptyArr, emptyObjArr);
+		assertEquals(TickingBlockEntity[].class, emptyArr.getClass());
+
+		CompactingTickerList emptyZero = new CompactingTickerList(() -> true, 0);
+		TickingBlockEntity[] zeroArr = emptyZero.elements();
+		assertEquals(0, zeroArr.length);
+		assertEquals(TickingBlockEntity[].class, zeroArr.getClass());
+
+		// Growth past default capacity preserves TickingBlockEntity[]
+		for (int i = 0; i < 64; i++) {
+			emptyZero.add(new StubTicker(i));
+		}
+		TickingBlockEntity[] grown = emptyZero.elements();
+		assertEquals(TickingBlockEntity[].class, grown.getClass());
+		assertTrue(grown.length >= 64);
+		for (int i = 0; i < 64; i++) {
+			assertSame(emptyZero.get(i), grown[i]);
+		}
+
+		// ensureCapacity, size(int), trim(int), and trim() preserve TickingBlockEntity[]
+		emptyZero.ensureCapacity(128);
+		assertEquals(TickingBlockEntity[].class, emptyZero.elements().getClass());
+		assertTrue(emptyZero.elements().length >= 128);
+
+		emptyZero.size(160);
+		assertEquals(TickingBlockEntity[].class, emptyZero.elements().getClass());
+		emptyZero.size(10);
+		assertEquals(TickingBlockEntity[].class, emptyZero.elements().getClass());
+
+		emptyZero.trim(12);
+		assertEquals(TickingBlockEntity[].class, emptyZero.elements().getClass());
+		assertEquals(12, emptyZero.elements().length);
+
+		emptyZero.trim();
+		assertEquals(TickingBlockEntity[].class, emptyZero.elements().getClass());
+		assertEquals(10, emptyZero.elements().length);
+
+		// Reading elements() mid-compaction flushes logical state and returns TickingBlockEntity[]
+		((StubTicker) emptyZero.get(0)).removed = true;
+		((StubTicker) emptyZero.get(2)).removed = true;
+		emptyZero.beginTickPass();
+		try {
+			Iterator<TickingBlockEntity> it = emptyZero.iterator();
+			assertTrue(it.next().isRemoved());
+			it.remove();
+			TickingBlockEntity[] midCompaction = emptyZero.elements();
+			assertEquals(TickingBlockEntity[].class, midCompaction.getClass());
+			assertEquals(9, emptyZero.size());
+			assertSame(emptyZero.get(0), midCompaction[0]);
+
+			// Clone mid-compaction must return a clean, independent typed copy
+			CompactingTickerList cloned = emptyZero.clone();
+			assertFalse(cloned.isCompacting());
+			assertEquals(TickingBlockEntity[].class, cloned.elements().getClass());
+			assertEquals(9, cloned.size());
+			assertEquals(emptyZero, cloned);
+
+			while (it.hasNext()) {
+				TickingBlockEntity t = it.next();
+				if (t.isRemoved()) {
+					it.remove();
+				}
+			}
+		} finally {
+			emptyZero.endTickPass();
+		}
+		assertEquals(8, emptyZero.size());
+		assertEquals(TickingBlockEntity[].class, emptyZero.elements().getClass());
+
+		// Trimming an empty list still preserves TickingBlockEntity[]
+		emptyZero.clear();
+		emptyZero.trim();
+		assertEquals(TickingBlockEntity[].class, emptyZero.elements().getClass());
+		assertEquals(0, emptyZero.elements().length);
+		emptyZero.add(new StubTicker(777));
+		assertEquals(TickingBlockEntity[].class, emptyZero.elements().getClass());
+		assertEquals(1, emptyZero.size());
+	}
+
+	@Test
+	void nestedIteratorRemovalMatchesVanillaConcurrentModificationWhenDisabledAndEnabled() {
+		for (boolean enabled : new boolean[]{false, true}) {
+			CompactingTickerList list = new CompactingTickerList(() -> enabled);
+			ArrayList<TickingBlockEntity> vanilla = new ArrayList<>();
+			StubTicker a = new StubTicker(0);
+			StubTicker b = new StubTicker(1);
+			StubTicker c = new StubTicker(2);
+			list.add(a);
+			list.add(b);
+			list.add(c);
+			vanilla.add(a);
+			vanilla.add(b);
+			vanilla.add(c);
+
+			// Vanilla baseline: outer removes A, nested iterator removes B -> outer.next() throws CME
+			Iterator<TickingBlockEntity> vOuter = vanilla.iterator();
+			assertSame(a, vOuter.next());
+			vOuter.remove();
+			Iterator<TickingBlockEntity> vInner = vanilla.iterator();
+			assertSame(b, vInner.next());
+			vInner.remove();
+			assertThrows(ConcurrentModificationException.class, vOuter::next);
+			assertEquals(List.of(c), vanilla);
+
+			// CompactingTickerList must match vanilla in BOTH enabled=false and enabled=true modes
+			list.beginTickPass();
+			try {
+				Iterator<TickingBlockEntity> outer = list.iterator();
+				assertSame(a, outer.next());
+				outer.remove();
+				Iterator<TickingBlockEntity> inner = list.iterator();
+				assertSame(b, inner.next());
+				inner.remove();
+				assertThrows(
+					ConcurrentModificationException.class,
+					outer::next,
+					"Nested iterator removal must fail fast when enabled=" + enabled
+				);
+			} finally {
+				list.endTickPass();
+			}
+			assertEquals(List.of(c), list);
+		}
+	}
+
+	@Test
+	void failFastListIteratorSupportsBidirectionalTraversalAndOwnMutations() {
+		CompactingTickerList list = new CompactingTickerList(() -> false);
+		StubTicker a = new StubTicker(0);
+		StubTicker b = new StubTicker(1);
+		StubTicker c = new StubTicker(2);
+		StubTicker d = new StubTicker(3);
+		list.add(a);
+		list.add(b);
+		list.add(c);
+
+		var it = list.listIterator(1);
+		assertEquals(1, it.nextIndex());
+		assertEquals(0, it.previousIndex());
+		assertSame(b, it.next());
+		it.set(d);
+		assertSame(d, it.previous());
+		it.add(b);
+		assertSame(d, it.next());
+		it.remove();
+		assertEquals(List.of(a, b, c), list);
+
+		// External modification invalidates the listIterator
+		list.add(d);
+		assertThrows(ConcurrentModificationException.class, it::next);
+		assertThrows(ConcurrentModificationException.class, it::previous);
+		assertThrows(ConcurrentModificationException.class, () -> it.add(a));
+	}
 }

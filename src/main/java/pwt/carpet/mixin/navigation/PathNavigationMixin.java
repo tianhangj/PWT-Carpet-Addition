@@ -78,6 +78,11 @@ public abstract class PathNavigationMixin implements SpatialNavigationEntry {
 	private int pwt$driftMaxZ;
 
 	@Override
+	public Object pwt$getOwnerMob() {
+		return this.mob;
+	}
+
+	@Override
 	public boolean pwt$isIndexed() {
 		return this.pwt$indexed;
 	}

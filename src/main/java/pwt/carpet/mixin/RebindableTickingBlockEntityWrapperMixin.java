@@ -20,7 +20,7 @@ import pwt.carpet.util.BlockEntityRemovedCache;
  * block entities during {@code Level.tickBlockEntities()}.
  *
  * <p>Lifecycle hooks ({@code <init>} and {@code rebind}) stay active regardless of the Carpet
- * rule so toggling {@link PwtCarpetSettings#optimizeBlockEntityTickerRemoval} at runtime requires
+ * rule so toggling {@link PwtCarpetSettings#cacheBlockEntityRemovedState} at runtime requires
  * no dimension-wide rebuild.
  */
 @Mixin(targets = "net.minecraft.world.level.chunk.LevelChunk$RebindableTickingBlockEntityWrapper")
@@ -79,7 +79,7 @@ public abstract class RebindableTickingBlockEntityWrapperMixin
 		)
 	)
 	private boolean pwt$useCachedRemovedState(TickingBlockEntity instance, Operation<Boolean> original) {
-		if (PwtCarpetSettings.optimizeBlockEntityTickerRemoval) {
+		if (PwtCarpetSettings.cacheBlockEntityRemovedState) {
 			byte state = this.pwt$removedState;
 			if (state != BlockEntityRemovedCache.STATE_DYNAMIC) {
 				return state == BlockEntityRemovedCache.STATE_TRUE_CACHED;

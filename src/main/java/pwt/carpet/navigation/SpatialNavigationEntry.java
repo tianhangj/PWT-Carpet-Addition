@@ -1,6 +1,7 @@
 package pwt.carpet.navigation;
 
 import net.minecraft.core.BlockPos;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * Duck interface implemented by {@link net.minecraft.world.entity.ai.navigation.PathNavigation}
@@ -8,6 +9,15 @@ import net.minecraft.core.BlockPos;
  * without wrapper object allocation.
  */
 public interface SpatialNavigationEntry {
+	/**
+	 * Returns the owning {@code Mob} of this {@code PathNavigation}, or {@code null} in standalone
+	 * unit tests without a backing mob.
+	 */
+	@Nullable
+	default Object pwt$getOwnerMob() {
+		return null;
+	}
+
 	boolean pwt$isIndexed();
 
 	void pwt$setIndexed(boolean indexed);

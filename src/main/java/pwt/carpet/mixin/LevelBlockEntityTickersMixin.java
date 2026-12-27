@@ -10,9 +10,6 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Mutable;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;
-import org.spongepowered.asm.mixin.injection.At;
-import org.spongepowered.asm.mixin.injection.Inject;
-import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import pwt.carpet.PwtCarpetAddition;
 import pwt.carpet.PwtCarpetSettings;
 import pwt.carpet.util.CompactingTickerList;
@@ -21,9 +18,14 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Replaces {@link Level#blockEntityTickers} with {@link CompactingTickerList} without touching
- * any bytecode inside {@link Level#tickBlockEntities()}, preserving full compatibility with
- * Lithium ({@code chunk_tickable/LevelMixin}, {@code sleeping/LevelMixin}) and Carpet extensions.
+ * Manages {@link Level#blockEntityTickers} at the safe {@link Level#tickBlockEntities()} boundary
+ * without modifying any bytecode inside the tick loop, preserving full compatibility with Lithium
+ * ({@code chunk_tickable/LevelMixin}, {@code sleeping/LevelMixin}) and Carpet extensions.
+ *
+ * <p>When {@link PwtCarpetSettings#optimizeBlockEntityTickerRemoval} is {@code false}, server
+ * levels retain their unmodified vanilla {@link ArrayList} (or original {@link ObjectArrayList});
+ * toggling the rule at runtime swaps containers cleanly at the start of the next non-reentrant
+ * {@link Level#tickBlockEntities()} pass.
  */
 @Mixin(Level.class)
 public abstract class LevelBlockEntityTickersMixin {
@@ -32,33 +34,30 @@ public abstract class LevelBlockEntityTickersMixin {
 	@Mutable
 	protected List<TickingBlockEntity> blockEntityTickers;
 
+	@Shadow
+	private boolean tickingBlockEntities;
+
 	@Unique
 	private boolean pwt$warnedReplacedTickerList = false;
 
-	@Inject(method = "<init>", at = @At("RETURN"))
-	private void pwt$replaceBlockEntityTickers(CallbackInfo ci) {
-		if (((Level) (Object) this).isClientSide()) {
-			return;
-		}
-		if (this.blockEntityTickers != null
-			&& this.blockEntityTickers.getClass() != ArrayList.class
-			&& this.blockEntityTickers.getClass() != ObjectArrayList.class) {
-			PwtCarpetAddition.LOGGER.warn(
-				"[PWT-Carpet-Addition] Level.blockEntityTickers was already replaced by {} before PWT initialized; "
-					+ "keeping existing list to avoid breaking another mod.",
-				this.blockEntityTickers.getClass().getName()
-			);
-			return;
-		}
-		CompactingTickerList compacting = new CompactingTickerList();
-		if (this.blockEntityTickers != null && !this.blockEntityTickers.isEmpty()) {
-			compacting.addAll(this.blockEntityTickers);
-		}
-		this.blockEntityTickers = compacting;
-	}
+	@Unique
+	private boolean pwt$originalWasObjectArrayList = false;
 
 	@WrapMethod(method = "tickBlockEntities")
 	private void pwt$finishTickerCompaction(Operation<Void> original) {
+		if (((Level) (Object) this).isClientSide()) {
+			original.call();
+			return;
+		}
+
+		if (!this.tickingBlockEntities) {
+			if (PwtCarpetSettings.optimizeBlockEntityTickerRemoval) {
+				pwt$ensureCompactingTickerList();
+			} else {
+				pwt$restoreOriginalTickerList();
+			}
+		}
+
 		if (this.blockEntityTickers instanceof CompactingTickerList compacting) {
 			compacting.beginTickPass();
 			try {
@@ -68,16 +67,46 @@ public abstract class LevelBlockEntityTickersMixin {
 			}
 			return;
 		}
-		if (PwtCarpetSettings.optimizeBlockEntityTickerRemoval
-			&& !((Level) (Object) this).isClientSide()
-			&& !this.pwt$warnedReplacedTickerList) {
-			this.pwt$warnedReplacedTickerList = true;
-			PwtCarpetAddition.LOGGER.warn(
-				"[PWT-Carpet-Addition] optimizeBlockEntityTickerRemoval is enabled, but Level.blockEntityTickers "
-					+ "is {} instead of CompactingTickerList (likely replaced by another mod); optimization is inactive for this level.",
-				this.blockEntityTickers != null ? this.blockEntityTickers.getClass().getName() : "null"
-			);
-		}
 		original.call();
+	}
+
+	@Unique
+	private void pwt$ensureCompactingTickerList() {
+		List<TickingBlockEntity> current = this.blockEntityTickers;
+		if (current instanceof CompactingTickerList) {
+			return;
+		}
+		if (current != null && current.getClass() != ArrayList.class && current.getClass() != ObjectArrayList.class) {
+			if (!this.pwt$warnedReplacedTickerList) {
+				this.pwt$warnedReplacedTickerList = true;
+				PwtCarpetAddition.LOGGER.warn(
+					"[PWT-Carpet-Addition] optimizeBlockEntityTickerRemoval is enabled, but Level.blockEntityTickers "
+						+ "is {} instead of ArrayList/ObjectArrayList (likely replaced by another mod); optimization is inactive for this level.",
+					current.getClass().getName()
+				);
+			}
+			return;
+		}
+		this.pwt$originalWasObjectArrayList = current != null && current.getClass() == ObjectArrayList.class;
+		int initialCapacity = current != null ? Math.max(ObjectArrayList.DEFAULT_INITIAL_CAPACITY, current.size())
+			: ObjectArrayList.DEFAULT_INITIAL_CAPACITY;
+		CompactingTickerList compacting = new CompactingTickerList(
+			() -> PwtCarpetSettings.optimizeBlockEntityTickerRemoval,
+			initialCapacity
+		);
+		if (current != null && !current.isEmpty()) {
+			compacting.addAll(current);
+		}
+		this.blockEntityTickers = compacting;
+	}
+
+	@Unique
+	private void pwt$restoreOriginalTickerList() {
+		if (this.blockEntityTickers instanceof CompactingTickerList compacting) {
+			compacting.finishCompaction();
+			this.blockEntityTickers = this.pwt$originalWasObjectArrayList
+				? new ObjectArrayList<>(compacting)
+				: new ArrayList<>(compacting);
+		}
 	}
 }

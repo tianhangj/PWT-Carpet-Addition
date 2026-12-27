@@ -5,16 +5,20 @@
 	"carpet.rule.disableFakePlayerInventoryChangeTrigger.desc": "阻止假人（EntityPlayerMPFake）触发 InventoryChangeTrigger.trigger()，跳过假人的物品栏进度与配方书解锁检测。",
 	"carpet.rule.disableFakePlayerInventoryChangeTrigger.extra.0": "在假人高频交互容器、连点右键或高速拾取物品的场景下，可显著降低服务端主线程（MSPT）开销。注意：开启后，依赖假人背包变动触发的自定义进度/数据包奖励将不再生效。",
 
-	"carpet.rule.optimizeBlockEntityTickerRemoval.name": "优化方块实体 Ticker 移除与状态缓存",
-	"carpet.rule.optimizeBlockEntityTickerRemoval.desc": "同时启用 CompactingTickerList 单趟原地压缩与 RebindableTickingBlockEntityWrapper 本地 removed 状态缓存，消除 Level.tickBlockEntities() 中 ArrayList.fastRemove() 的 O(N^2) 拷贝开销以及休眠/空闲方块实体 isRemoved() 的三跳指针解引用开销。",
-	"carpet.rule.optimizeBlockEntityTickerRemoval.extra.0": "严格保持原版方块实体 tick 顺序且不修改 tickBlockEntities() 循环体字节码，与 Lithium（sleeping_block_entities、chunk_tickable）及 Carpet TIS Addition 完全兼容。若服务端同时安装了 carpet-rof-addition，建议关闭 ROF 的 optimizedBlockEntityRemoval 规则（否则 ROF 会接管 tickBlockEntities 循环，导致 CompactingTickerList 无法生效且可能绕过 Lithium 的方块实体休眠记录）。",
+	"carpet.rule.optimizeBlockEntityTickerRemoval.name": "优化方块实体 Ticker 批量移除",
+	"carpet.rule.optimizeBlockEntityTickerRemoval.desc": "在安全 tick 边界将服务端 Level.blockEntityTickers 切换为 CompactingTickerList，在 Level.tickBlockEntities() 中以 O(N) 单趟双指针原地压缩替代 ArrayList 逐个删除的 O(N^2) 数组拷贝开销。",
+	"carpet.rule.optimizeBlockEntityTickerRemoval.extra.0": "关闭时保持原版 ArrayList 不变；开启时严格保持原版遍历顺序与 fail-fast 迭代语义且不修改 tickBlockEntities() 循环体字节码，兼容 Lithium 与 Carpet TIS Addition。若同时安装 carpet-rof-addition，建议关闭 ROF 的 optimizedBlockEntityRemoval 规则。",
+
+	"carpet.rule.cacheBlockEntityRemovedState.name": "缓存方块实体移除状态",
+	"carpet.rule.cacheBlockEntityRemovedState.desc": "在 RebindableTickingBlockEntityWrapper 上为可信原版方块实体维护 1 字节三态本地 removed 缓存，减少 Level.tickBlockEntities() 中 isRemoved() 的三跳指针解引用开销。",
+	"carpet.rule.cacheBlockEntityRemovedState.extra.0": "对多 wrapper 绑定、非原版或覆写 isRemoved()/setRemoved()/clearRemoved() 的子类以及第三方 Ticker（含 Lithium 的 SLEEPING_BLOCK_ENTITY_TICKER）自动回退动态调用；支持运行时热切换。",
 
 	"carpet.rule.optimizeNavigationBlockUpdates.name": "优化生物寻路方块更新检测",
 	"carpet.rule.optimizeNavigationBlockUpdates.desc": "使用 64x64 格空间分桶索引维护活跃寻路生物，减少 ServerLevel.sendBlockUpdated() 中碰撞箱变化时的全维度遍历开销。",
-	"carpet.rule.optimizeNavigationBlockUpdates.extra.0": "多目标和骑乘命中无需全量扫描。重算顺序可能变化，保留共享导航的重复调用。若服务端同时安装了 Lithium，请在 config/lithium.properties 中添加 mixin.entity.inactive_navigations=false 并重启服务端以启用本优化。",
+	"carpet.rule.optimizeNavigationBlockUpdates.extra.0": "多目标和骑乘命中均严格保持与原版 navigatingMobs 一致的重算顺序且无需全量扫描。若安装 Lithium，PWT 会读取其运行时生效配置，仅在确认 mixin.entity.inactive_navigations 关闭时注入（在 config/lithium.properties 中精确写入 mixin.entity.inactive_navigations=false 且行末无空格并重启）。",
 
 	"carpet.rule.verifySpatialNavigationIndex.name": "空间寻路索引影子校验",
-	"carpet.rule.verifySpatialNavigationIndex.desc": "optimizeNavigationBlockUpdates 的调试校验开关：在 sendBlockUpdated() 中同时比对空间索引与原版全量遍历结果，按对象身份检查命中次数，忽略顺序，发现差异时限流记录并使用原版结果。",
+	"carpet.rule.verifySpatialNavigationIndex.desc": "optimizeNavigationBlockUpdates 的调试校验开关：在 sendBlockUpdated() 中同步比对空间索引与原版全量遍历结果，按位置以对象身份严格校验顺序与重复次数，发现差异时限流记录并使用原版结果。",
 	"carpet.rule.verifySpatialNavigationIndex.extra.0": "仅用于调试与原版等价性验证；开启时会额外执行原版全量遍历，请勿在生产环境长期开启。",
 
 	"carpet.rule.allowCheckCarpetRules.name": "允许非 OP 查看 Carpet 规则",
@@ -22,6 +26,6 @@
 	"carpet.rule.allowCheckCarpetRules.extra.0": "仅允许只读查看：修改规则值（/carpet <rule> <value>）以及修改或移除默认值（/carpet setDefault、/carpet removeDefault）仍需满足 Carpet 配置的 carpetCommandPermissionLevel 权限。",
 
 	"carpet.rule.lazyTisTileEntitySubStage.name": "懒构造 TIS 方块实体微时序子阶段",
-	"carpet.rule.lazyTisTileEntitySubStage.desc": "对 Carpet TIS Addition 方块实体微时序追踪中的 TileEntitySubStage 进行懒构造，仅在 MicroTimingLogger.getTickPhase() 实际被读取时才物化 TileEntitySubStage 与 TickPhase。",
-	"carpet.rule.lazyTisTileEntitySubStage.extra.0": "在完全保留 TIS microTiming 所有功能与文案的前提下，消除每 tick 每个方块实体无条件分配 TileEntitySubStage / Optional / TickPhase 带来的主线程开销与 GC 压力。仅在安装 Carpet TIS Addition 时生效。"
+	"carpet.rule.lazyTisTileEntitySubStage.desc": "对 Carpet TIS Addition 方块实体微时序追踪中的 TileEntitySubStage 进行懒构造，在 tick 入口零分配捕获世界、不可变坐标、方块类型与序号快照，仅在读取 MicroTimingLogger.getTickPhase() 时物化。",
+	"carpet.rule.lazyTisTileEntitySubStage.extra.0": "即使方块实体在 tick 途中切换方块状态也能保持与 TIS 即时构造完全一致的快照结果，同时消除热路径对象分配与 GC 压力。仅在安装 Carpet TIS Addition 时生效。"
 }

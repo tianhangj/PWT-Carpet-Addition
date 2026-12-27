@@ -1,5 +1,12 @@
 package pwt.carpet.util;
 
+import net.minecraft.core.BlockPos;
+import net.minecraft.world.level.block.entity.BeaconBlockEntity;
+import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.level.block.entity.BlockEntityType;
+import net.minecraft.world.level.block.entity.JukeboxBlockEntity;
+import net.minecraft.world.level.block.entity.SignBlockEntity;
+import net.minecraft.world.level.block.state.BlockState;
 import org.jetbrains.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 
@@ -150,18 +157,68 @@ class BlockEntityRemovedCacheTest {
 	}
 
 	public static class BaseMethodHost {
+		protected boolean remove;
+
 		public boolean isRemoved() {
-			return false;
+			return this.remove;
+		}
+
+		public void setRemoved() {
+			this.remove = true;
+		}
+
+		public void clearRemoved() {
+			this.remove = false;
 		}
 	}
 
 	public static class InheritingSubclass extends BaseMethodHost {
 	}
 
-	public static class OverridingSubclass extends BaseMethodHost {
+	public static class OverridingIsRemovedSubclass extends BaseMethodHost {
 		@Override
 		public boolean isRemoved() {
 			return true;
+		}
+	}
+
+	public static class DirectWriteSetRemovedSubclass extends BaseMethodHost {
+		@Override
+		public void setRemoved() {
+			this.remove = true;
+		}
+	}
+
+	public static class DirectWriteClearRemovedSubclass extends BaseMethodHost {
+		@Override
+		public void clearRemoved() {
+			this.remove = false;
+		}
+	}
+
+	public static class UntrustedModBlockEntity extends BlockEntity {
+		public UntrustedModBlockEntity(BlockEntityType<?> type, BlockPos pos, BlockState state) {
+			super(type, pos, state);
+		}
+
+		public void directWriteRemoved(boolean value) {
+			this.remove = value;
+		}
+	}
+
+	public static class DirectWriteModBlockEntity extends BlockEntity {
+		public DirectWriteModBlockEntity(BlockEntityType<?> type, BlockPos pos, BlockState state) {
+			super(type, pos, state);
+		}
+
+		@Override
+		public void setRemoved() {
+			this.remove = true;
+		}
+
+		@Override
+		public void clearRemoved() {
+			this.remove = false;
 		}
 	}
 
@@ -383,14 +440,37 @@ class BlockEntityRemovedCacheTest {
 		assertTrue(wrapper.isRemoved());
 		assertEquals(2, uncacheable.delegateIsRemovedCalls);
 
-		// Verify ClassValue helper detects subclasses overriding isRemoved()
-		ClassValue<Boolean> cache = BlockEntityRemovedCache.createUnoverriddenMethodCache(
+		// Verify ClassValue helper checks trusted predicate AND all three lifecycle methods
+		ClassValue<Boolean> trustedAllCache = BlockEntityRemovedCache.createSafeLifecycleCache(
 			BaseMethodHost.class,
-			"isRemoved"
+			type -> true,
+			"isRemoved",
+			"setRemoved",
+			"clearRemoved"
 		);
-		assertTrue(cache.get(BaseMethodHost.class));
-		assertTrue(cache.get(InheritingSubclass.class));
-		assertFalse(cache.get(OverridingSubclass.class));
+		assertTrue(trustedAllCache.get(BaseMethodHost.class));
+		assertTrue(trustedAllCache.get(InheritingSubclass.class));
+		assertFalse(trustedAllCache.get(OverridingIsRemovedSubclass.class));
+		assertFalse(trustedAllCache.get(DirectWriteSetRemovedSubclass.class));
+		assertFalse(trustedAllCache.get(DirectWriteClearRemovedSubclass.class));
+
+		// Untrusted subclasses are rejected even when they inherit all three methods
+		ClassValue<Boolean> trustedOnlyBase = BlockEntityRemovedCache.createSafeLifecycleCache(
+			BaseMethodHost.class,
+			type -> type == BaseMethodHost.class,
+			"isRemoved",
+			"setRemoved",
+			"clearRemoved"
+		);
+		assertTrue(trustedOnlyBase.get(BaseMethodHost.class));
+		assertFalse(trustedOnlyBase.get(InheritingSubclass.class));
+
+		// Verify real Minecraft BlockEntity eligibility via BlockEntityRemovedSupport
+		assertTrue(BlockEntityRemovedSupport.isSafelyCacheable(SignBlockEntity.class));
+		assertFalse(BlockEntityRemovedSupport.isSafelyCacheable(BeaconBlockEntity.class));
+		assertFalse(BlockEntityRemovedSupport.isSafelyCacheable(JukeboxBlockEntity.class));
+		assertFalse(BlockEntityRemovedSupport.isSafelyCacheable(UntrustedModBlockEntity.class));
+		assertFalse(BlockEntityRemovedSupport.isSafelyCacheable(DirectWriteModBlockEntity.class));
 	}
 
 	@Test

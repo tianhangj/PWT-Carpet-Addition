@@ -6,15 +6,19 @@
 	"carpet.rule.disableFakePlayerInventoryChangeTrigger.extra.0": "Significantly reduces server main-thread (MSPT) overhead when fake players rapidly interact with containers, spam right-click, or pick up items at high rates. Note: When enabled, custom advancements or datapack rewards that rely on fake player inventory changes will no longer trigger.",
 
 	"carpet.rule.optimizeBlockEntityTickerRemoval.name": "Optimize Block Entity Ticker Removal",
-	"carpet.rule.optimizeBlockEntityTickerRemoval.desc": "Combines CompactingTickerList single-pass in-place compaction in Level.tickBlockEntities() with a local 1-byte removed-state cache on RebindableTickingBlockEntityWrapper, eliminating O(N^2) ArrayList shifts and 3-hop pointer chasing on sleeping/idle block entities.",
-	"carpet.rule.optimizeBlockEntityTickerRemoval.extra.0": "Preserves exact vanilla block entity tick order and keeps Level.tickBlockEntities() loop bytecode intact for full compatibility with Lithium (sleeping_block_entities, chunk_tickable) and Carpet TIS Addition. If carpet-rof-addition is installed, disable ROF's optimizedBlockEntityRemoval rule so it does not hijack the tickBlockEntities loop.",
+	"carpet.rule.optimizeBlockEntityTickerRemoval.desc": "Swaps server-side Level.blockEntityTickers to CompactingTickerList at safe tick boundaries to perform O(N) single-pass in-place compaction in Level.tickBlockEntities(), eliminating O(N^2) ArrayList shifts during bulk block entity removal.",
+	"carpet.rule.optimizeBlockEntityTickerRemoval.extra.0": "Leaves vanilla ArrayList untouched when disabled, preserves exact vanilla tick order and fail-fast iteration semantics, and keeps tickBlockEntities() loop bytecode intact for compatibility with Lithium and Carpet TIS Addition. If carpet-rof-addition is installed, disable ROF's optimizedBlockEntityRemoval rule so it does not hijack the tickBlockEntities loop.",
+
+	"carpet.rule.cacheBlockEntityRemovedState.name": "Cache Block Entity Removed State",
+	"carpet.rule.cacheBlockEntityRemovedState.desc": "Caches isRemoved() in a local 1-byte three-state field on RebindableTickingBlockEntityWrapper for trusted vanilla BlockEntity classes, avoiding 3-hop pointer chasing during Level.tickBlockEntities().",
+	"carpet.rule.cacheBlockEntityRemovedState.extra.0": "Automatically falls back to dynamic delegation for multi-wrapper bindings, non-vanilla or overridden isRemoved()/setRemoved()/clearRemoved() subclasses, and third-party tickers (including Lithium's SLEEPING_BLOCK_ENTITY_TICKER). Supports runtime toggling without rebuilding worlds.",
 
 	"carpet.rule.optimizeNavigationBlockUpdates.name": "Optimize Navigation Block Updates",
 	"carpet.rule.optimizeNavigationBlockUpdates.desc": "Indexes active PathNavigation instances in a 64x64-block spatial hash grid to reduce full-dimension mob scans on collision-changing block updates in ServerLevel.sendBlockUpdated().",
-	"carpet.rule.optimizeNavigationBlockUpdates.extra.0": "Multiple hits and riders avoid a full scan. Recompute order may change, but shared navigations retain repeated calls. If Lithium is installed, add 'mixin.entity.inactive_navigations=false' to config/lithium.properties and restart the server so PWT's spatial navigation mixins can load without conflict.",
+	"carpet.rule.optimizeNavigationBlockUpdates.extra.0": "Preserves exact vanilla recomputePath() order (including multi-target updates and shared mount navigations) without scanning idle mobs. If Lithium is installed, PWT queries Lithium's effective runtime config and skips loading unless mixin.entity.inactive_navigations is confirmed disabled (add 'mixin.entity.inactive_navigations=false' without trailing spaces to config/lithium.properties and restart).",
 
 	"carpet.rule.verifySpatialNavigationIndex.name": "Verify Spatial Navigation Index",
-	"carpet.rule.verifySpatialNavigationIndex.desc": "Debug shadow-verification mode for optimizeNavigationBlockUpdates. Compares spatial index query results against a full vanilla scan of navigatingMobs by identity and multiplicity, ignoring order. On mismatch, uses the vanilla result and rate-limits error logs.",
+	"carpet.rule.verifySpatialNavigationIndex.desc": "Debug shadow-verification mode for optimizeNavigationBlockUpdates. Compares spatial index query results against a full vanilla scan of navigatingMobs position-by-position by object identity, preserving order and duplicates. On mismatch, uses the vanilla result and rate-limits error logs.",
 	"carpet.rule.verifySpatialNavigationIndex.extra.0": "Intended for debugging and parity verification only; incurs full vanilla scan overhead while enabled.",
 
 	"carpet.rule.allowCheckCarpetRules.name": "Allow Non-OPs to Check Carpet Rules",
@@ -22,6 +26,6 @@
 	"carpet.rule.allowCheckCarpetRules.extra.0": "Read-only access: modifying rule values (/carpet <rule> <value>) and defaults (/carpet setDefault, /carpet removeDefault) still requires Carpet's configured carpetCommandPermissionLevel.",
 
 	"carpet.rule.lazyTisTileEntitySubStage.name": "Lazy TIS TileEntity SubStage",
-	"carpet.rule.lazyTisTileEntitySubStage.desc": "Lazily constructs Carpet TIS Addition's TileEntitySubStage, Optional wrapper, and TickPhase during block entity ticking, materializing them only when MicroTimingLogger.getTickPhase() is actually read.",
-	"carpet.rule.lazyTisTileEntitySubStage.extra.0": "100% behavior-equivalent to Carpet TIS Addition's microTiming logger while eliminating per-block-entity per-tick hot-path allocations and GC pressure. Only active when Carpet TIS Addition is installed."
+	"carpet.rule.lazyTisTileEntitySubStage.desc": "Lazily constructs Carpet TIS Addition's TileEntitySubStage and TickPhase during block entity ticking while capturing the exact tick-entry world, immutable position, block type, and order snapshot without allocation.",
+	"carpet.rule.lazyTisTileEntitySubStage.extra.0": "100% behavior-equivalent to Carpet TIS Addition's microTiming logger (even if a block entity changes block state mid-tick) while eliminating per-block-entity per-tick hot-path allocations. Only active when Carpet TIS Addition is installed."
 }

@@ -22,26 +22,43 @@ import java.util.function.UnaryOperator;
  * two-pointer in-place compaction during iteration instead of O(N^2) per-removal
  * {@link System#arraycopy} shifts.
  *
- * <p>Strictly preserves iteration order (no swap-remove) for 100% vanilla parity.
+ * <p>Strictly preserves iteration order (no swap-remove), maintains a typed
+ * {@code TickingBlockEntity[]} backing array across construction, growth, trimming, and cloning
+ * (so {@link #elements()} never throws {@link ClassCastException}), and enforces fail-fast
+ * {@link ConcurrentModificationException} semantics matching {@link java.util.ArrayList}.
  */
 public class CompactingTickerList extends ObjectArrayList<TickingBlockEntity> {
+	private static final TickingBlockEntity[] EMPTY_TICKERS = new TickingBlockEntity[0];
+
 	private final BooleanSupplier enabledSupplier;
 	private CompactingIterator activeIterator;
 	private int tickPassDepth = 0;
+	private int modCount = 0;
 
 	public CompactingTickerList() {
-		this(() -> PwtCarpetSettings.optimizeBlockEntityTickerRemoval);
+		this(() -> PwtCarpetSettings.optimizeBlockEntityTickerRemoval, DEFAULT_INITIAL_CAPACITY);
 	}
 
 	public CompactingTickerList(BooleanSupplier enabledSupplier) {
-		super();
+		this(enabledSupplier, DEFAULT_INITIAL_CAPACITY);
+	}
+
+	public CompactingTickerList(BooleanSupplier enabledSupplier, int initialCapacity) {
+		super(createTypedBackingArray(initialCapacity), true);
 		this.enabledSupplier = enabledSupplier;
+	}
+
+	private static TickingBlockEntity[] createTypedBackingArray(int initialCapacity) {
+		if (initialCapacity < 0) {
+			throw new IllegalArgumentException("Initial capacity (" + initialCapacity + ") is negative");
+		}
+		return initialCapacity == 0 ? EMPTY_TICKERS : new TickingBlockEntity[initialCapacity];
 	}
 
 	/**
 	 * Marks entry into a {@code Level.tickBlockEntities()} pass so {@link #iterator()} may
 	 * activate single-pass compaction. External iterations outside a tick pass always use
-	 * {@link ObjectArrayList#iterator()} to avoid leaving a dangling {@link CompactingIterator}
+	 * {@link FailFastListIterator} to avoid leaving a dangling {@link CompactingIterator}
 	 * if the caller breaks out of a loop early.
 	 */
 	public void beginTickPass() {
@@ -110,10 +127,10 @@ public class CompactingTickerList extends ObjectArrayList<TickingBlockEntity> {
 			// Nested iteration (e.g. a mod inspecting blockEntityTickers during ticker.tick()):
 			// flush logical state without terminating the outer compacting iterator.
 			this.activeIterator.flush();
-			return super.iterator();
+			return new FailFastListIterator(0);
 		}
 		if (this.tickPassDepth == 0 || !this.enabledSupplier.getAsBoolean()) {
-			return super.iterator();
+			return new FailFastListIterator(0);
 		}
 		CompactingIterator iterator = new CompactingIterator();
 		this.activeIterator = iterator;
@@ -123,7 +140,13 @@ public class CompactingTickerList extends ObjectArrayList<TickingBlockEntity> {
 	@Override
 	public ObjectListIterator<TickingBlockEntity> listIterator(int index) {
 		flushCompaction();
-		return super.listIterator(index);
+		return new FailFastListIterator(index);
+	}
+
+	@Override
+	public void ensureCapacity(int capacity) {
+		flushCompaction();
+		super.ensureCapacity(capacity);
 	}
 
 	@Override
@@ -235,45 +258,67 @@ public class CompactingTickerList extends ObjectArrayList<TickingBlockEntity> {
 	}
 
 	@Override
-	public ObjectArrayList<TickingBlockEntity> clone() {
+	public CompactingTickerList clone() {
 		flushCompaction();
-		return super.clone();
+		CompactingTickerList cloned = new CompactingTickerList(this.enabledSupplier, this.size);
+		if (this.size > 0) {
+			System.arraycopy(this.a, 0, cloned.a, 0, this.size);
+			cloned.size = this.size;
+		}
+		return cloned;
 	}
 
 	@Override
 	public boolean add(TickingBlockEntity ticker) {
 		abortByConcurrentModification();
+		this.modCount++;
 		return super.add(ticker);
 	}
 
 	@Override
 	public void add(int index, TickingBlockEntity ticker) {
 		abortByConcurrentModification();
+		this.modCount++;
 		super.add(index, ticker);
 	}
 
 	@Override
 	public boolean addAll(Collection<? extends TickingBlockEntity> c) {
 		abortByConcurrentModification();
-		return super.addAll(c);
+		boolean changed = super.addAll(c);
+		if (changed) {
+			this.modCount++;
+		}
+		return changed;
 	}
 
 	@Override
 	public boolean addAll(int index, Collection<? extends TickingBlockEntity> c) {
 		abortByConcurrentModification();
-		return super.addAll(index, c);
+		boolean changed = super.addAll(index, c);
+		if (changed) {
+			this.modCount++;
+		}
+		return changed;
 	}
 
 	@Override
 	public boolean addAll(int index, ObjectList<? extends TickingBlockEntity> l) {
 		abortByConcurrentModification();
-		return super.addAll(index, l);
+		boolean changed = super.addAll(index, l);
+		if (changed) {
+			this.modCount++;
+		}
+		return changed;
 	}
 
 	@Override
 	public void addElements(int index, TickingBlockEntity[] a, int offset, int length) {
 		abortByConcurrentModification();
 		super.addElements(index, a, offset, length);
+		if (length > 0) {
+			this.modCount++;
+		}
 	}
 
 	@Override
@@ -297,37 +342,58 @@ public class CompactingTickerList extends ObjectArrayList<TickingBlockEntity> {
 	@Override
 	public TickingBlockEntity remove(int index) {
 		abortByConcurrentModification();
-		return super.remove(index);
+		TickingBlockEntity removed = super.remove(index);
+		this.modCount++;
+		return removed;
 	}
 
 	@Override
 	public boolean remove(Object k) {
 		abortByConcurrentModification();
-		return super.remove(k);
+		boolean removed = super.remove(k);
+		if (removed) {
+			this.modCount++;
+		}
+		return removed;
 	}
 
 	@Override
 	public void removeElements(int from, int to) {
 		abortByConcurrentModification();
 		super.removeElements(from, to);
+		if (from != to) {
+			this.modCount++;
+		}
 	}
 
 	@Override
 	public boolean removeAll(Collection<?> c) {
 		abortByConcurrentModification();
-		return super.removeAll(c);
+		boolean changed = super.removeAll(c);
+		if (changed) {
+			this.modCount++;
+		}
+		return changed;
 	}
 
 	@Override
 	public boolean retainAll(Collection<?> c) {
 		abortByConcurrentModification();
-		return super.retainAll(c);
+		boolean changed = super.retainAll(c);
+		if (changed) {
+			this.modCount++;
+		}
+		return changed;
 	}
 
 	@Override
 	public boolean removeIf(Predicate<? super TickingBlockEntity> filter) {
 		abortByConcurrentModification();
-		return super.removeIf(filter);
+		boolean changed = super.removeIf(filter);
+		if (changed) {
+			this.modCount++;
+		}
+		return changed;
 	}
 
 	@Override
@@ -340,36 +406,159 @@ public class CompactingTickerList extends ObjectArrayList<TickingBlockEntity> {
 	public void replaceAll(UnaryOperator<TickingBlockEntity> operator) {
 		abortByConcurrentModification();
 		super.replaceAll(operator);
+		this.modCount++;
 	}
 
 	@Override
 	public void sort(Comparator<? super TickingBlockEntity> comp) {
 		abortByConcurrentModification();
 		super.sort(comp);
+		this.modCount++;
 	}
 
 	@Override
 	public void unstableSort(Comparator<? super TickingBlockEntity> comp) {
 		abortByConcurrentModification();
 		super.unstableSort(comp);
+		this.modCount++;
 	}
 
 	@Override
 	public void size(int size) {
 		abortByConcurrentModification();
+		int previous = this.size;
 		super.size(size);
+		if (previous != size) {
+			this.modCount++;
+		}
 	}
 
 	@Override
 	public void trim(int n) {
 		flushCompaction();
-		super.trim(n);
+		if (n >= this.a.length || this.size == this.a.length) {
+			return;
+		}
+		int newLength = Math.max(n, this.size);
+		TickingBlockEntity[] trimmed = newLength == 0 ? EMPTY_TICKERS : new TickingBlockEntity[newLength];
+		if (this.size > 0) {
+			System.arraycopy(this.a, 0, trimmed, 0, this.size);
+		}
+		this.a = trimmed;
 	}
 
 	@Override
 	public void clear() {
 		abortByConcurrentModification();
 		super.clear();
+		this.modCount++;
+	}
+
+	private final class FailFastListIterator implements ObjectListIterator<TickingBlockEntity> {
+		private int pos;
+		private int last = -1;
+		private int expectedModCount;
+
+		private FailFastListIterator(int index) {
+			if (index < 0 || index > CompactingTickerList.this.size) {
+				throw new IndexOutOfBoundsException(
+					"Index (" + index + ") is greater than list size (" + CompactingTickerList.this.size + ")"
+				);
+			}
+			this.pos = index;
+			this.expectedModCount = CompactingTickerList.this.modCount;
+		}
+
+		private void checkForComodification() {
+			if (CompactingTickerList.this.modCount != this.expectedModCount) {
+				throw new ConcurrentModificationException();
+			}
+		}
+
+		@Override
+		public boolean hasNext() {
+			return this.pos < CompactingTickerList.this.size;
+		}
+
+		@Override
+		public boolean hasPrevious() {
+			return this.pos > 0;
+		}
+
+		@Override
+		public TickingBlockEntity next() {
+			checkForComodification();
+			if (!hasNext()) {
+				throw new NoSuchElementException();
+			}
+			CompactingTickerList.this.flushCompaction();
+			int i = this.pos;
+			if (i >= CompactingTickerList.this.size) {
+				throw new ConcurrentModificationException();
+			}
+			this.pos = i + 1;
+			this.last = i;
+			return CompactingTickerList.this.a[i];
+		}
+
+		@Override
+		public TickingBlockEntity previous() {
+			checkForComodification();
+			if (!hasPrevious()) {
+				throw new NoSuchElementException();
+			}
+			CompactingTickerList.this.flushCompaction();
+			int i = this.pos - 1;
+			if (i >= CompactingTickerList.this.size) {
+				throw new ConcurrentModificationException();
+			}
+			this.pos = i;
+			this.last = i;
+			return CompactingTickerList.this.a[i];
+		}
+
+		@Override
+		public int nextIndex() {
+			return this.pos;
+		}
+
+		@Override
+		public int previousIndex() {
+			return this.pos - 1;
+		}
+
+		@Override
+		public void add(TickingBlockEntity k) {
+			checkForComodification();
+			int i = this.pos;
+			CompactingTickerList.this.add(i, k);
+			this.pos = i + 1;
+			this.last = -1;
+			this.expectedModCount = CompactingTickerList.this.modCount;
+		}
+
+		@Override
+		public void set(TickingBlockEntity k) {
+			if (this.last == -1) {
+				throw new IllegalStateException();
+			}
+			checkForComodification();
+			CompactingTickerList.this.set(this.last, k);
+		}
+
+		@Override
+		public void remove() {
+			if (this.last == -1) {
+				throw new IllegalStateException();
+			}
+			checkForComodification();
+			CompactingTickerList.this.remove(this.last);
+			if (this.last < this.pos) {
+				this.pos--;
+			}
+			this.last = -1;
+			this.expectedModCount = CompactingTickerList.this.modCount;
+		}
 	}
 
 	private final class CompactingIterator implements ObjectListIterator<TickingBlockEntity> {
@@ -438,6 +627,7 @@ public class CompactingTickerList extends ObjectArrayList<TickingBlockEntity> {
 				this.committedCurrent = false;
 			}
 			this.canRemove = false;
+			CompactingTickerList.this.modCount++;
 		}
 
 		/**

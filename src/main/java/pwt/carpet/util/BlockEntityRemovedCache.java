@@ -2,6 +2,8 @@ package pwt.carpet.util;
 
 import org.jetbrains.annotations.Nullable;
 
+import java.util.function.Predicate;
+
 /**
  * Three-state local {@code removed} cache and single-wrapper back-link state machine for
  * {@code LevelChunk$RebindableTickingBlockEntityWrapper}.
@@ -65,18 +67,38 @@ public final class BlockEntityRemovedCache {
 	}
 
 	/**
-	 * Creates a thread-safe {@link ClassValue} cache checking whether a class inherits the
-	 * no-arg method {@code methodName} directly from {@code baseClass} without overriding it.
+	 * Creates a thread-safe {@link ClassValue} cache checking whether a class is eligible for
+	 * local {@code removed}-state caching:
+	 * <ol>
+	 *     <li>It must be assignable to {@code baseClass} and pass {@code trustedClassPredicate}
+	 *     (preventing untrusted third-party subclasses from directly mutating protected
+	 *     {@code BlockEntity.remove} outside {@code setRemoved()}/{@code clearRemoved()}).</li>
+	 *     <li>Every no-arg lifecycle method in {@code requiredUnoverriddenMethods} must be
+	 *     inherited directly from {@code baseClass} without overriding.</li>
+	 * </ol>
 	 */
-	public static ClassValue<Boolean> createUnoverriddenMethodCache(Class<?> baseClass, String methodName) {
+	public static ClassValue<Boolean> createSafeLifecycleCache(
+		Class<?> baseClass,
+		Predicate<Class<?>> trustedClassPredicate,
+		String... requiredUnoverriddenMethods
+	) {
+		String[] methods = requiredUnoverriddenMethods.clone();
 		return new ClassValue<>() {
 			@Override
 			protected Boolean computeValue(Class<?> type) {
-				try {
-					return type.getMethod(methodName).getDeclaringClass() == baseClass;
-				} catch (NoSuchMethodException e) {
+				if (type == null || !baseClass.isAssignableFrom(type) || !trustedClassPredicate.test(type)) {
 					return Boolean.FALSE;
 				}
+				for (String methodName : methods) {
+					try {
+						if (type.getMethod(methodName).getDeclaringClass() != baseClass) {
+							return Boolean.FALSE;
+						}
+					} catch (NoSuchMethodException e) {
+						return Boolean.FALSE;
+					}
+				}
+				return Boolean.TRUE;
 			}
 		};
 	}

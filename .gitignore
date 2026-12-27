@@ -24,6 +24,8 @@ crash-reports/
 hs_err_pid*.log
 replay_pid*.log
 
+review/
+
 # Temp & editor files
 *.tmp
 *.bak

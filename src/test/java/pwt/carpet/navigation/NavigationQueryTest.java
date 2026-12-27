@@ -1,12 +1,12 @@
 package pwt.carpet.navigation;
 
+import it.unimi.dsi.fastutil.objects.ObjectOpenHashSet;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.phys.Vec3;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
-import java.util.Collections;
-import java.util.IdentityHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Random;
 import java.util.Set;
@@ -84,13 +84,30 @@ class NavigationQueryTest {
 	}
 
 	private static final class FakeMob extends FakeEntity {
+		private static int nextEntityId = 1;
+		final int entityId;
 		final FakeNav ownNav;
 		boolean noAi;
 		boolean canControlVehicle = true;
 		int getNavigationCalls;
 
 		FakeMob(double x, double y, double z) {
+			this(nextEntityId++, x, y, z);
+		}
+
+		FakeMob(int entityId, double x, double y, double z) {
+			this.entityId = entityId;
 			this.ownNav = new FakeNav(this, x, y, z);
+		}
+
+		@Override
+		public int hashCode() {
+			return this.entityId;
+		}
+
+		@Override
+		public boolean equals(Object obj) {
+			return this == obj || (obj instanceof FakeMob other && this.entityId == other.entityId);
 		}
 
 		@Override
@@ -161,6 +178,7 @@ class NavigationQueryTest {
 			this.nextNodeIndex = this.nodeCount;
 		}
 
+		@Override public Object pwt$getOwnerMob() { return this.mob; }
 		@Override public boolean pwt$isIndexed() { return this.indexed; }
 		@Override public void pwt$setIndexed(boolean indexed) { this.indexed = indexed; }
 		@Override public boolean pwt$isGlobalOverflow() { return this.globalOverflow; }
@@ -214,19 +232,26 @@ class NavigationQueryTest {
 	}
 
 	/**
-	 * Lightweight ServerLevel simulator wiring {@link NavigationTracker} identically to the Mixins.
+	 * Lightweight ServerLevel simulator wiring {@link NavigationTracker} identically to the Mixins,
+	 * using vanilla's {@link ObjectOpenHashSet} by default (or a custom {@link Set} for fallback tests).
 	 */
 	private static final class FakeWorld {
-		final Set<FakeMob> navigatingMobs = Collections.newSetFromMap(new IdentityHashMap<>());
+		final Set<FakeMob> navigatingMobs;
 		final NavigationTracker<FakeMob, FakeNav> tracker = new NavigationTracker<>(
 			new NavigationTracker.Host<>() {
 				@Override public boolean isRidingMob(FakeMob mob) { return mob.vehicle instanceof FakeMob; }
 				@Override public FakeNav getOwnNavigation(FakeMob mob) { return mob.ownNav; }
 				@Override public FakeNav getEffectiveNavigation(FakeMob mob) { return mob.getNavigation(); }
+				@Override public FakeMob getOwnerMob(FakeNav nav) { return nav.mob; }
 			}
 		);
 
 		FakeWorld() {
+			this(new ObjectOpenHashSet<>());
+		}
+
+		FakeWorld(Set<FakeMob> navigatingMobs) {
+			this.navigatingMobs = navigatingMobs;
 			this.tracker.getIndex().setSynced(true);
 		}
 
@@ -649,15 +674,112 @@ class NavigationQueryTest {
 					random.nextInt(140) - 70
 				);
 				List<FakeNav> actual = new ArrayList<>();
-				world.tracker.collectAffected(pos, actual);
+				world.tracker.collectAffected(pos, world.navigatingMobs, actual);
 				List<FakeNav> expected = world.vanillaCollect(pos);
 				assertEquals(
 					-1,
 					NavigationQuery.firstDifference(actual, expected),
-					"Vanilla parity mismatch on trial " + trial + " at " + pos
+					"Strict vanilla order/identity parity mismatch on trial " + trial + " at " + pos
 				);
 			}
 		}
+	}
+
+	@Test
+	void multiTargetRecomputeMatchesExactObjectOpenHashSetOrder() {
+		assertTrue(NavigationOrder.hasFastObjectOpenHashSetOrder(), "Fast ObjectOpenHashSet slot ordering should be available");
+
+		// Reproduces the exact 3-pig review scenario: entity IDs 1, 2, 3 registered as A, B, C
+		// in vanilla ObjectOpenHashSet, where vanilla iterates B -> A -> C while bucket order is A -> B -> C.
+		FakeWorld world = new FakeWorld();
+		FakeMob pigA = new FakeMob(1, 0.5, 64.0, 0.5);
+		FakeMob pigB = new FakeMob(2, 1.5, 64.0, 0.5);
+		FakeMob pigC = new FakeMob(3, 2.5, 64.0, 0.5);
+		pigA.ownNav.setPath(10, 64, 0, 15, 0);
+		pigB.ownNav.setPath(10, 64, 0, 15, 0);
+		pigC.ownNav.setPath(10, 64, 0, 15, 0);
+
+		world.track(pigA);
+		world.track(pigB);
+		world.track(pigC);
+
+		// Add 200 idle mobs to ensure fast slot probing never scans idle mobs
+		List<FakeMob> idleMobs = new ArrayList<>();
+		for (int i = 0; i < 200; i++) {
+			FakeMob idle = new FakeMob(1000 + i, 50.5, 64.0, 50.5);
+			world.track(idle);
+			idleMobs.add(idle);
+		}
+
+		BlockPos pos = new BlockPos(5, 64, 0);
+		List<FakeNav> expected = world.vanillaCollect(pos);
+		List<FakeNav> actual = new ArrayList<>();
+		world.tracker.collectAffected(pos, world.navigatingMobs, actual);
+
+		assertEquals(3, actual.size());
+		assertEquals(-1, NavigationQuery.firstDifference(actual, expected));
+		for (int i = 0; i < expected.size(); i++) {
+			assertSame(expected.get(i), actual.get(i), "Mismatch at index " + i);
+		}
+
+		// Verify idle mobs were never queried during indexed collection
+		int idleNavCallsAfterVanilla = idleMobs.get(0).getNavigationCalls;
+		actual.clear();
+		world.tracker.collectAffected(pos, world.navigatingMobs, actual);
+		assertEquals(-1, NavigationQuery.firstDifference(actual, expected));
+		assertEquals(idleNavCallsAfterVanilla, idleMobs.get(0).getNavigationCalls, "Idle mobs must not be scanned");
+	}
+
+	@Test
+	void largeMultiTargetHitCountAndInterleavedRidersMatchExactVanillaOrder() {
+		FakeWorld world = new FakeWorld();
+		// Create > 16 distinct hitting mobs (exercises merge sort descending path in NavigationOrder)
+		List<FakeMob> mobs = new ArrayList<>();
+		for (int i = 1; i <= 30; i++) {
+			FakeMob mob = new FakeMob(i * 17, 2.5, 64.0, 2.5);
+			mob.ownNav.setPath(12, 64, 2, 20, 0);
+			world.track(mob);
+			mobs.add(mob);
+		}
+		// Add mob-vehicle riders whose shared mount nav is interleaved with independent mobs
+		FakeMob rider1 = new FakeMob(999, 2.5, 65.0, 2.5);
+		FakeMob rider2 = new FakeMob(1000, 2.5, 65.0, 2.5);
+		world.track(rider1);
+		world.track(rider2);
+		world.mount(rider1, mobs.get(0));
+		world.mount(rider2, mobs.get(5));
+
+		BlockPos pos = new BlockPos(7, 64, 2);
+		List<FakeNav> expected = world.vanillaCollect(pos);
+		List<FakeNav> actual = new ArrayList<>();
+		world.tracker.collectAffected(pos, world.navigatingMobs, actual);
+
+		assertEquals(32, actual.size());
+		assertEquals(-1, NavigationQuery.firstDifference(actual, expected));
+	}
+
+	@Test
+	void nonObjectOpenHashSetFallbackPreservesExactIterationOrder() {
+		FakeWorld world = new FakeWorld(new LinkedHashSet<>());
+		FakeMob mobA = new FakeMob(10, 0.5, 64.0, 0.5);
+		FakeMob mobB = new FakeMob(20, 1.5, 64.0, 0.5);
+		FakeMob mobC = new FakeMob(30, 2.5, 64.0, 0.5);
+		mobA.ownNav.setPath(10, 64, 0, 15, 0);
+		mobB.ownNav.setPath(10, 64, 0, 15, 0);
+		mobC.ownNav.setPath(10, 64, 0, 15, 0);
+
+		// Register in custom LinkedHashSet order: C, A, B
+		world.track(mobC);
+		world.track(mobA);
+		world.track(mobB);
+
+		BlockPos pos = new BlockPos(5, 64, 0);
+		List<FakeNav> expected = world.vanillaCollect(pos);
+		List<FakeNav> actual = new ArrayList<>();
+		world.tracker.collectAffected(pos, world.navigatingMobs, actual);
+
+		assertEquals(List.of(mobC.ownNav, mobA.ownNav, mobB.ownNav), expected);
+		assertEquals(-1, NavigationQuery.firstDifference(actual, expected));
 	}
 
 	private static boolean isAncestorOrSelf(FakeEntity candidate, FakeEntity rider) {
@@ -670,14 +792,25 @@ class NavigationQueryTest {
 	}
 
 	@Test
-	void comparesIdentityAndRepetitionsIgnoringOrder() {
+	void comparesPositionalIdentityOrderAndRepetitions() {
 		String a = new String("a");
 		String b = new String("a");
-		assertEquals(-1, NavigationQuery.firstDifference(List.of(a, b), List.of(b, a)));
+		String c = new String("c");
+
+		assertEquals(-1, NavigationQuery.firstDifference(List.of(), List.of()));
+		assertEquals(-1, NavigationQuery.firstDifference(List.of(a, b, c), List.of(a, b, c)));
+		assertEquals(-1, NavigationQuery.firstDifference(List.of(a, a), List.of(a, a)));
+
+		// Out-of-order lists are now detected at the first mismatched position
+		assertEquals(0, NavigationQuery.firstDifference(List.of(a, b, c), List.of(b, a, c)));
+		assertEquals(1, NavigationQuery.firstDifference(List.of(a, c, b), List.of(a, b, c)));
+
+		// Identity (==) rather than equals()
 		assertEquals(0, NavigationQuery.firstDifference(List.of(a, a), List.of(b, a)));
+
+		// Prefix / length mismatches report the first missing/extra index
 		assertEquals(1, NavigationQuery.firstDifference(List.of(a), List.of(a, a)));
 		assertEquals(1, NavigationQuery.firstDifference(List.of(a, a), List.of(a)));
-		assertEquals(-1, NavigationQuery.firstDifference(List.of(a, a), List.of(a, a)));
 	}
 
 	@Test
