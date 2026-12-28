@@ -15,6 +15,7 @@
 		"RebindableTickingBlockEntityWrapperMixin",
 		"ServerCommonPacketListenerImplAccessor",
 		"SettingsManagerMixin",
+		"StationaryMinecartCollisionMixin",
 		"navigation.EntityNavigationMixin",
 		"navigation.HappyGhastNavigationMixin",
 		"navigation.MobNavigationMixin",

@@ -29,6 +29,9 @@ public class PwtCarpetSettings {
 	public static boolean skipFakePlayerEntityTracking = false;
 
 	@Rule(categories = {RuleCategory.OPTIMIZATION, PWT})
+	public static boolean optimizeStationaryMinecartCollision = false;
+
+	@Rule(categories = {RuleCategory.OPTIMIZATION, PWT})
 	public static boolean optimizeBlockEntityTickerRemoval = false;
 
 	@Rule(categories = {RuleCategory.OPTIMIZATION, PWT})

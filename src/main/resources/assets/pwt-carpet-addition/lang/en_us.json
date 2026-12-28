@@ -9,6 +9,10 @@
 	"carpet.rule.skipFakePlayerEntityTracking.desc": "Skips TrackedEntity seenBy tracking for Carpet fake players backed by FakeClientConnection while preserving chunk loading, despawn spheres, and other players' visibility of the fake player.",
 	"carpet.rule.skipFakePlayerEntityTracking.extra.0": "Eliminates O(all entities) ChunkMap.move() scans during fake player movement/teleportation (e.g., repeatedly switching minecarts) and avoids building discarded entity sync packets. Automatically skips real players possessing fake players via Carpet TIS Addition /possession and supports runtime toggling.",
 
+	"carpet.rule.optimizeStationaryMinecartCollision.name": "Optimize Stationary Minecart Collision",
+	"carpet.rule.optimizeStationaryMinecartCollision.desc": "Short-circuits Entity.collide() (returning Vec3.ZERO) for server-side ground-resting minecarts moving strictly downward with dy in [-0.08, 0) when resting exactly on top of a loaded full-collision-shape block.",
+	"carpet.rule.optimizeStationaryMinecartCollision.extra.0": "Skips ChunkAwareBlockCollisionSweeper and entity collision scans for stationary off-track minecarts without adding stale state; immediately falls back to vanilla whenever horizontal velocity is nonzero, support changes, or the box is not aligned to a full block top.",
+
 	"carpet.rule.optimizeBlockEntityTickerRemoval.name": "Optimize Block Entity Ticker Removal",
 	"carpet.rule.optimizeBlockEntityTickerRemoval.desc": "Swaps server-side Level.blockEntityTickers to CompactingTickerList at safe tick boundaries to perform O(N) single-pass in-place compaction in Level.tickBlockEntities(), eliminating O(N^2) ArrayList shifts during bulk block entity removal.",
 	"carpet.rule.optimizeBlockEntityTickerRemoval.extra.0": "Leaves vanilla ArrayList untouched when disabled, preserves exact vanilla tick order and fail-fast iteration semantics, and keeps tickBlockEntities() loop bytecode intact for compatibility with Lithium and Carpet TIS Addition. If carpet-rof-addition is installed, disable ROF's optimizedBlockEntityRemoval rule so it does not hijack the tickBlockEntities loop.",

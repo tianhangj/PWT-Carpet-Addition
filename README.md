@@ -33,6 +33,15 @@
 * **说明**：当玩家为底层连接是 `FakeClientConnection`（且 `connection` 为 `NetHandlerPlayServerFake`）的 Carpet 假人时，跳过其作为观察者加入 `ChunkMap.TrackedEntity.seenBy`，并在 `ChunkMap.move()` 中仅更新假人自身的 `TrackedEntity`（免除全维度 `entityMap` 线性扫描），同时完整保留区块加载、随机刻、刷怪球范围及真玩家对假人的可见性。
 * **兼容性与热切换**：真玩家通过 Carpet TIS Addition `/possession` 附身假人时连接被替换为真玩家 `ServerGamePacketListenerImpl`，不会被误跳过；运行时热切换会自动清理或补建当前在线假人在各维度 `TrackedEntity` 中的追踪状态。与 `carpet-rof-addition` 的假人观察者跳过逻辑不冲突。
 
+### `optimizeStationaryMinecartCollision`
+
+* **中文名**：优化静止矿车碰撞检测
+* **类型**：`boolean`
+* **默认值**：`false`
+* **分类**：`OPTIMIZATION`、`PWT`
+* **说明**：针对静止在满方块上的离轨矿车，在服务端 `Entity.collide(Vec3)` 入口检测 `onGround && dx == 0 && dz == 0 && dy ∈ [-0.08, 0)` 且底面严格贴合整数格顶面（`box.minY == supportY + 1.0`）时，仅检查底面投影（按原版 `1e-7` 重叠容差内缩）内已加载的支撑方块是否存在满碰撞箱方块（`isCollisionShapeFullBlock`）；命中即短路返回 `Vec3.ZERO`，跳过 `ChunkAwareBlockCollisionSweeper` 与实体碰撞扫描。
+* **原版等价与兼容性**：实时读取支撑区块状态、无跨 tick 缓存；一旦水平受力、离开地面、骑乘或下方支撑方块变动立刻回退原版；使用 `@Inject(at = @At("HEAD"), cancellable = true)` 注入，不触碰 Lithium 对 `collideBoundingBox` / `getEntityCollisions` 的 `@Redirect` 与 `@Overwrite`。
+
 ### `optimizeBlockEntityTickerRemoval`
 
 * **中文名**：优化方块实体 Ticker 批量移除
